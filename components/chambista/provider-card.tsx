@@ -16,12 +16,17 @@ export function ProviderCard({
     <button
       type="button"
       onClick={() => onSelect?.(provider)}
-      className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left transition active:scale-[0.99]"
+      className="relative overflow-hidden flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 pt-3.5 text-left transition hover:border-[#00B6CE]/45 active:scale-[0.99]"
     >
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
       <div className="relative shrink-0">
         <img
           src={provider.photo || "/placeholder.svg"}
           alt={`Foto de ${provider.name}`}
+          width={56}
+          height={56}
+          loading="lazy"
+          decoding="async"
           className="size-14 rounded-xl object-cover"
         />
         {provider.verified && (

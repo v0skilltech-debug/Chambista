@@ -5,11 +5,15 @@ import './globals.css'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
+  weight: ['500', '600', '700', '800'],
+  display: 'swap',
   variable: '--font-sans',
 })
 
 const nunito = Nunito_Sans({
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
   variable: '--font-body',
 })
 
@@ -53,6 +57,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" className={`${jakarta.variable} ${nunito.variable}`}>
+      <head>
+        <link rel="preconnect" href="https://chambista.onrender.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://chambista.onrender.com" />
+      </head>
       <body className="antialiased font-body bg-background text-foreground">
         <QueryProvider>
           {children}

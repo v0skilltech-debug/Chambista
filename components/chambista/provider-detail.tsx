@@ -262,8 +262,7 @@ export function ProviderDetail({
           onClose={() => setShowBooking(false)} 
           onSuccess={() => {
             setShowBooking(false)
-            alert("¡Tu solicitud de servicio ha sido enviada con éxito!")
-            onClose() // Close the detail view as well
+            onClose()
           }} 
         />
       )}

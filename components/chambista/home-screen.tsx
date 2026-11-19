@@ -84,7 +84,12 @@ export function HomeScreen({
 
   useEffect(() => {
     if (cachedFeaturedProviders) return
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/providers/`)
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000)
+
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/providers/`, {
+      signal: controller.signal,
+    })
       .then(r => r.json())
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
@@ -95,7 +100,15 @@ export function HomeScreen({
       .catch(() => {
         // Mantiene DEFAULT_FEATURED con fotos oficiales
       })
-      .finally(() => setLoadingProviders(false))
+      .finally(() => {
+        window.clearTimeout(timeoutId)
+        setLoadingProviders(false)
+      })
+
+    return () => {
+      window.clearTimeout(timeoutId)
+      controller.abort()
+    }
   }, [])
 
   return (
@@ -107,7 +120,7 @@ export function HomeScreen({
       <CategoryGrid onSelect={(c: Category) => onSelectCategory(c.id)} />
 
       {/* ─── Cartas de Presentación & Anuncios Iniciales (Empresas) ─── */}
-      <section aria-label="Cartas de Presentacion" className="px-4 lg:px-8">
+      <section aria-label="Cartas de Presentacion" className="px-4 lg:px-8 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10">
@@ -144,7 +157,7 @@ export function HomeScreen({
       </section>
 
       {/* Featured section */}
-      <section aria-label="Destacados" className="px-4 lg:px-8">
+      <section aria-label="Destacados" className="px-4 lg:px-8 [content-visibility:auto] [contain-intrinsic-size:auto_320px]">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10">
@@ -192,12 +205,17 @@ export function HomeScreen({
                   featured: true,
                   tagline: `Especialista en ${p.oficio_principal || "servicios del hogar"}`,
                 })}
-                className="flex items-center gap-3 rounded-2xl border border-border bg-white p-4 text-left shadow-sm shadow-foreground/5 transition hover:shadow-md hover:shadow-primary/10 hover:border-primary/30 active:scale-[0.98]"
+                className="relative overflow-hidden flex items-center gap-3 rounded-2xl border border-border bg-white p-4 pt-4.5 text-left shadow-sm shadow-foreground/5 transition hover:shadow-md hover:shadow-[#00DCE1]/10 hover:border-[#00B6CE]/45 active:scale-[0.98]"
               >
+                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
                 <div className="relative shrink-0">
                   <img
                     src={p.foto_perfil || "/placeholder.svg"}
                     alt={p.nombre}
+                    width={56}
+                    height={56}
+                    loading="lazy"
+                    decoding="async"
                     className="size-14 rounded-xl object-cover bg-muted"
                   />
                 </div>
@@ -228,7 +246,7 @@ export function HomeScreen({
       </section>
 
       {/* Quick stats banner */}
-      <section className="px-4 lg:px-8">
+      <section className="px-4 lg:px-8 [content-visibility:auto] [contain-intrinsic-size:auto_180px]">
         <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 p-6 text-white">
           <p className="text-sm font-medium opacity-80 mb-1">Chambista en números</p>
           <h3 className="text-2xl font-extrabold mb-4">La plataforma que conecta el Perú</h3>

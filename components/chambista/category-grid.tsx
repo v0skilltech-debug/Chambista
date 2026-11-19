@@ -1,8 +1,9 @@
 "use client"
 
+import { memo } from "react"
 import { categories, type Category } from "@/lib/chambista-data"
 
-export function CategoryGrid({ onSelect }: { onSelect: (category: Category) => void }) {
+export const CategoryGrid = memo(function CategoryGrid({ onSelect }: { onSelect: (category: Category) => void }) {
   return (
     <section aria-label="Categorías" className="px-4 lg:px-8">
       <h2 className="mb-4 font-sans text-lg font-bold text-foreground">¿Qué necesitas hoy?</h2>
@@ -25,4 +26,4 @@ export function CategoryGrid({ onSelect }: { onSelect: (category: Category) => v
       </div>
     </section>
   )
-}
+})

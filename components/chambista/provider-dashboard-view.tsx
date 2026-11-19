@@ -214,7 +214,7 @@ export function ProviderDashboardView({
           return (
                 <div className="w-full max-w-6xl mx-auto py-4 sm:py-6 px-3 sm:px-6 lg:px-8 space-y-6">
                   {/* ─── Top Verification & Welcome Banner ─── */}
-                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-3xl border border-primary/20 bg-gradient-to-r from-[#0e1b5b] via-[#162044] to-primary p-5 sm:p-6 text-white shadow-md">
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-3xl border border-primary/20 bg-gradient-to-r from-[#FF9E00] via-[#FF7A00] to-[#FF5E00] p-5 sm:p-6 text-white shadow-md">
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider">

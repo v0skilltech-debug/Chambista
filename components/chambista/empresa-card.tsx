@@ -30,7 +30,7 @@ const isRealImage = (url?: string | null) => {
   return /\.(png|jpe?g|webp|svg|gif)($|\?)/i.test(url)
 }
 
-export function EmpresaCard({
+export const EmpresaCard = React.memo(function EmpresaCard({
   empresa,
   onSelect,
   compact = false,
@@ -61,17 +61,21 @@ export function EmpresaCard({
       onClick={() => onSelect(empresa)}
       className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md hover:shadow-primary/5 cursor-pointer overflow-hidden"
     >
-      {/* Top accent line con la paleta oficial Chambista */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary via-amber-500 to-[#0e1b5b]" />
+      {/* Top accent line celeste del logotipo Chambista */}
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
 
       <div className="flex flex-col gap-3">
         {/* Header: Avatar / Monogram + Info */}
         <div className="flex items-start gap-3">
-          <div className="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0e1b5b] to-[#162044] text-white font-extrabold text-lg shadow-xs border border-white/10 overflow-hidden">
+          <div className="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white font-extrabold text-lg shadow-xs border border-primary/20 overflow-hidden">
             {isRealImage(empresa.logo) ? (
               <img
                 src={empresa.logo!}
                 alt={empresa.nombre}
+                width={48}
+                height={48}
+                loading="lazy"
+                decoding="async"
                 className="size-full object-cover"
                 onError={(e) => {
                   e.currentTarget.style.display = "none"
@@ -79,7 +83,7 @@ export function EmpresaCard({
               />
             ) : null}
             <span className="flex items-center justify-center">
-              <CategoryIcon className="size-6 text-primary" />
+              <CategoryIcon className="size-6 text-white" />
             </span>
           </div>
 
@@ -164,5 +168,5 @@ export function EmpresaCard({
       </div>
     </article>
   )
-}
+})
 

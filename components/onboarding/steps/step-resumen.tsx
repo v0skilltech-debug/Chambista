@@ -44,127 +44,132 @@ export function StepResumen({ data }: StepProps) {
         </div>
       </div>
 
-      {/* Tarjeta de perfil estilo corporativo Chambista */}
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-md">
-        {/* Banner con Azul Marino Oficial */}
-        <div className="h-24 bg-gradient-to-r from-[#0e1b5b] via-[#162044] to-[#0e1b5b] relative p-4 flex items-center justify-between text-white">
-          <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-[#ff8a00] animate-pulse" />
-            <span className="text-xs font-bold uppercase tracking-wider text-white/90">
-              {isEmpresa ? 'Perfil Empresarial Activo' : 'Especialista Verificado'}
-            </span>
-          </div>
-          <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
-            Vista Previa
-          </span>
-        </div>
+          {/* Tarjeta de perfil estilo limpio Chambista (línea celeste + avatar naranja opaco) */}
+          <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-md">
+            {/* Línea celeste superior del logotipo */}
+            <div className="h-1.5 w-full bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
 
-        <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
-            <div className="flex items-end gap-3">
-              <Avatar className="size-20 border-4 border-card rounded-2xl shadow-md">
-                <AvatarImage src={data.fotoPerfil || undefined} alt={nombre} className="object-cover" />
-                <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold rounded-2xl">
-                  {iniciales || (isEmpresa ? <Building2 className="size-8" /> : <User className="size-8" />)}
-                </AvatarFallback>
-              </Avatar>
+            {/* Portada suave que nunca interfiere ni se trasluce con la foto o iniciales */}
+            <div className="h-24 bg-gradient-to-r from-[#00DCE1]/14 via-[#08F6DA]/10 to-[#FFA726]/12 relative px-5 py-4 flex items-start justify-between border-b border-border/50">
+              <div className="flex items-center gap-2">
+                  <span className="size-2 rounded-full bg-[#00B6CE] animate-pulse" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-foreground/85">
+                    {isEmpresa ? 'Perfil Empresarial Activo' : 'Especialista Verificado'}
+                  </span>
+              </div>
+                <span className="rounded-full bg-white/90 border border-border/70 px-3 py-1 text-[11px] font-bold text-foreground shadow-xs">
+                  Vista Previa
+                </span>
+            </div>
 
-              <div className="mb-1">
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-primary text-primary-foreground font-bold text-xs gap-1">
-                    {isEmpresa ? <Building2 className="size-3" /> : <User className="size-3" />}
-                    {isEmpresa ? 'Empresa Registrada' : 'Independiente'}
-                  </Badge>
-                  {data.celularVerificado && (
-                    <Badge variant="outline" className="text-emerald-600 border-emerald-500/40 gap-1 text-xs">
-                      <ShieldCheck className="size-3" /> Verificado
-                    </Badge>
+            <div className="px-6 pb-6">
+                <div className="-mt-11 relative z-10 flex flex-wrap items-end justify-between gap-4">
+                  <div className="flex items-end gap-3">
+                        <Avatar className="size-20 bg-white border-4 border-white rounded-2xl shadow-lg overflow-hidden">
+                          <AvatarImage src={data.fotoPerfil || undefined} alt={nombre} className="size-full object-cover bg-white" />
+                          <AvatarFallback className="bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white text-xl font-extrabold rounded-xl">
+                            {iniciales || (isEmpresa ? <Building2 className="size-8" /> : <User className="size-8" />)}
+                          </AvatarFallback>
+                        </Avatar>
+
+                        <div className="mb-1">
+                          <div className="flex items-center gap-2">
+                            <Badge className="bg-primary text-primary-foreground font-bold text-xs gap-1">
+                              {isEmpresa ? <Building2 className="size-3" /> : <User className="size-3" />}
+                              {isEmpresa ? 'Empresa Registrada' : 'Independiente'}
+                            </Badge>
+                            {data.celularVerificado && (
+                              <Badge variant="outline" className="text-emerald-600 border-emerald-500/40 gap-1 text-xs">
+                                <ShieldCheck className="size-3" /> Verificado
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {data.precioReferencial && (
+                        <div className="text-right">
+                          <p className="text-[11px] font-bold text-muted-foreground uppercase">Tarifa referencial</p>
+                          <p className="text-lg font-extrabold text-foreground">
+                            S/. {data.precioReferencial}{' '}
+                            <span className="text-xs font-medium text-muted-foreground">
+                              /{MODALIDAD_PRECIO_LABEL[data.modalidadPrecio] || 'servicio'}
+                            </span>
+                          </p>
+                        </div>
+                      )}
+                  </div>
+
+                  <h3 className="mt-4 font-sans text-xl sm:text-2xl font-extrabold text-foreground">
+                    {nombre}
+                  </h3>
+
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted-foreground">
+                    {(data.distrito || data.ciudad) && (
+                      <span className="flex items-center gap-1 text-foreground">
+                        <MapPin className="size-3.5 text-primary" />
+                        {[data.zona, data.distrito, data.ciudad].filter(Boolean).join(', ')}
+                      </span>
+                    )}
+                    {data.aniosExperiencia && (
+              <span>
+                • {data.aniosExperiencia} {Number(data.aniosExperiencia) === 1 ? 'año' : 'años'} de trayectoria
+              </span>
+                    )}
+                    {data.horaInicio && data.horaFin && (
+                      <span className="flex items-center gap-1">
+                        <Clock className="size-3.5 text-primary" />
+                        {data.horaInicio} a {data.horaFin}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Oficios chips */}
+                  {oficiosSel.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {oficiosSel.map((o) => (
+                        <span
+                          key={o.id}
+                          className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-bold text-primary"
+                        >
+                          {o.nombre}
+                        </span>
+                      ))}
+                      {data.especialidades.map((esp) => (
+                        <span
+                          key={esp}
+                          className="rounded-xl border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-foreground"
+                        >
+                          {esp}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Descripción */}
+                  {data.descripcion && (
+                    <div className="mt-4 rounded-2xl bg-muted/30 p-4 border border-border/50">
+                      <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed italic">
+                        "{data.descripcion}"
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Cobertura */}
+                  {data.distritosAtencion.length > 0 && (
+                    <div className="mt-4 border-t border-border/60 pt-3">
+                      <p className="text-xs font-bold text-foreground mb-1.5">Zonas con cobertura:</p>
+                      <div className="flex flex-wrap gap-1">
+                        {data.distritosAtencion.map((d) => (
+                          <span key={d} className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                            {d}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
             </div>
-
-            {data.precioReferencial && (
-              <div className="text-right">
-                <p className="text-[11px] font-bold text-muted-foreground uppercase">Tarifa referencial</p>
-                <p className="text-lg font-extrabold text-foreground">
-                  S/. {data.precioReferencial}{' '}
-                  <span className="text-xs font-medium text-muted-foreground">
-                    /{MODALIDAD_PRECIO_LABEL[data.modalidadPrecio] || 'servicio'}
-                  </span>
-                </p>
-              </div>
-            )}
-          </div>
-
-          <h3 className="mt-4 font-sans text-xl sm:text-2xl font-extrabold text-foreground">
-            {nombre}
-          </h3>
-
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted-foreground">
-            {(data.distrito || data.ciudad) && (
-              <span className="flex items-center gap-1 text-foreground">
-                <MapPin className="size-3.5 text-primary" />
-                {[data.zona, data.distrito, data.ciudad].filter(Boolean).join(', ')}
-              </span>
-            )}
-            {data.aniosExperiencia && (
-              <span>• {data.aniosExperiencia} de trayectoria</span>
-            )}
-            {data.horaInicio && data.horaFin && (
-              <span className="flex items-center gap-1">
-                <Clock className="size-3.5 text-primary" />
-                {data.horaInicio} a {data.horaFin}
-              </span>
-            )}
-          </div>
-
-          {/* Oficios chips */}
-          {oficiosSel.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {oficiosSel.map((o) => (
-                <span
-                  key={o.id}
-                  className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-bold text-primary"
-                >
-                  {o.nombre}
-                </span>
-              ))}
-              {data.especialidades.map((esp) => (
-                <span
-                  key={esp}
-                  className="rounded-xl border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-foreground"
-                >
-                  {esp}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Descripción */}
-          {data.descripcion && (
-            <div className="mt-4 rounded-2xl bg-muted/30 p-4 border border-border/50">
-              <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed italic">
-                "{data.descripcion}"
-              </p>
-            </div>
-          )}
-
-          {/* Cobertura */}
-          {data.distritosAtencion.length > 0 && (
-            <div className="mt-4 border-t border-border/60 pt-3">
-              <p className="text-xs font-bold text-foreground mb-1.5">Zonas con cobertura:</p>
-              <div className="flex flex-wrap gap-1">
-                {data.distritosAtencion.map((d) => (
-                  <span key={d} className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                    {d}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
+            )
 }

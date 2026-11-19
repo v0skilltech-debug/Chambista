@@ -128,11 +128,16 @@ export function StepPortafolio({ data, update }: StepProps) {
                   <div className="space-y-1">
                     <Label className="text-xs font-bold text-foreground">Costo o tarifa estimada (opcional)</Label>
                     <Input
-                      inputMode="numeric"
+                      inputMode="decimal"
+                      maxLength={6}
                       placeholder="S/. 120"
                       value={trabajo.precio}
-                      onChange={(e) => updateTrabajo(trabajo.id, { precio: e.target.value })}
-                      className="h-10 rounded-xl bg-card border-border text-sm"
+                      onChange={(e) =>
+                        updateTrabajo(trabajo.id, {
+                          precio: e.target.value.replace(/[^\d.]/g, '').slice(0, 6),
+                        })
+                      }
+                      className="h-10 rounded-xl bg-card border-border text-sm font-mono"
                     />
                   </div>
                 </div>

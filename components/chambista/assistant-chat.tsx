@@ -1,15 +1,13 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  Bot,
   Sparkles,
   Send,
   User as UserIcon,
   Paperclip,
   X,
   MessageCircle,
-  Phone,
   Star,
   MapPin,
   ArrowUpRight,
@@ -21,16 +19,16 @@ import {
   Paintbrush,
   Snowflake,
   KeyRound,
-  Clock,
   AlertTriangle,
   CheckCircle2,
   Wrench,
   BadgeCheck,
   Camera,
-  Image as ImageIcon,
+  Mic,
+  MicOff,
 } from "lucide-react"
 import { matchCategory, type Provider } from "@/lib/chambista-data"
-import { Badge } from "@/components/ui/badge"
+import { ChambistaLogoAvatar, type LogoAvatarState } from "./chambista-logo-avatar"
 
 type SolutionStep = {
   paso: number
@@ -165,18 +163,22 @@ function SpecialistCard({
       onClick={() => onSelect(provider)}
       className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md hover:shadow-primary/5 cursor-pointer overflow-hidden"
     >
-      {/* Top corporate gradient line */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary via-amber-500 to-[#0e1b5b]" />
+      {/* Top logo celeste accent line */}
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
 
       <div className="flex flex-col gap-3">
         {/* Header: Avatar + Info */}
         <div className="flex items-start gap-3.5">
           <div className="relative shrink-0">
-            <div className="relative flex size-14 sm:size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0e1b5b] to-[#162044] text-white font-extrabold text-base shadow-sm border border-border/60 overflow-hidden">
+            <div className="relative flex size-14 sm:size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white font-extrabold text-base shadow-sm border border-primary/20 overflow-hidden">
               {!imgError ? (
                 <img
                   src={photoSrc}
                   alt={provider.name}
+                  width={64}
+                  height={64}
+                  loading="lazy"
+                  decoding="async"
                   onError={() => setImgError(true)}
                   className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
@@ -434,7 +436,7 @@ function SolutionStepsCard({ steps }: { steps: SolutionStep[] }) {
             className="group relative flex items-start gap-3 rounded-xl border border-border/80 bg-card p-3 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all duration-200"
           >
             {/* Step number avatar */}
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#0e1b5b] to-primary text-white font-extrabold text-xs shadow-xs mt-0.5">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white font-extrabold text-xs shadow-xs mt-0.5">
               {s.paso || idx + 1}
             </div>
 
@@ -468,36 +470,207 @@ export function AssistantChat({
   onSelectProvider: (p: Provider) => void
   onMessageProvider?: (p: Provider) => void
 }) {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "initial_welcome",
-      role: "assistant",
-      text: "¡Hola! Soy Chambista AI. Cuéntame qué necesitas solucionar y te daré un diagnóstico rápido con los mejores especialistas verificados.",
-      timestamp: "Ahora",
-    },
-  ])
+  const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imageBase64, setImageBase64] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+
+  // Avatar animation lifecycle: short thinking -> success transition + 20s inactivity sleep
+  const [transitionPhase, setTransitionPhase] = useState<"thinking" | "success" | null>(null)
+  const [isSleeping, setIsSleeping] = useState(false)
+  const mountedRef = useRef(true)
+
+  // Microphone / Web Speech API state
+  const [isListening, setIsListening] = useState(false)
+  const [voiceTranscript, setVoiceTranscript] = useState("")
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const recognitionRef = useRef<any>(null)
+  const transcriptRef = useRef("")
+  const cancelledMicRef = useRef(false)
+  const imageBase64Ref = useRef<string | null>(null)
+  imageBase64Ref.current = imageBase64
+  const sendRef = useRef<(text: string, base64?: string | null) => Promise<void>>(async () => {})
+
+  const sectionRef = useRef<HTMLElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const initialized = useRef(false)
 
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // Inactivity detector: after 20s with no interaction on idle screen, avatar goes to sleep
+  useEffect(() => {
+    const canSleep =
+      messages.length === 0 &&
+      !isLoading &&
+      transitionPhase === null &&
+      !isListening &&
+      input.trim().length === 0
+
+    if (!canSleep) {
+      setIsSleeping(false)
+      return
+    }
+
+    let sleepTimer: number | null = null
+
+    const armTimer = () => {
+      if (sleepTimer !== null) window.clearTimeout(sleepTimer)
+      sleepTimer = window.setTimeout(() => {
+        if (!mountedRef.current) return
+        // Only sleep if Buscar view is actually visible on screen
+        const el = sectionRef.current
+        if (el && el.getBoundingClientRect().width > 0) {
+          setIsSleeping(true)
+        }
+      }, 20000)
+    }
+
+    const handleActivity = () => {
+      setIsSleeping(false)
+      armTimer()
+    }
+
+    armTimer()
+
+    window.addEventListener("pointermove", handleActivity, { passive: true })
+    window.addEventListener("pointerdown", handleActivity, { passive: true })
+    window.addEventListener("keydown", handleActivity, { passive: true })
+    window.addEventListener("touchstart", handleActivity, { passive: true })
+    window.addEventListener("wheel", handleActivity, { passive: true })
+
+    return () => {
+      if (sleepTimer !== null) window.clearTimeout(sleepTimer)
+      window.removeEventListener("pointermove", handleActivity)
+      window.removeEventListener("pointerdown", handleActivity)
+      window.removeEventListener("keydown", handleActivity)
+      window.removeEventListener("touchstart", handleActivity)
+      window.removeEventListener("wheel", handleActivity)
+    }
+  }, [messages.length, isLoading, transitionPhase, isListening, input])
+
+  const stopListening = useCallback((cancel = false) => {
+    cancelledMicRef.current = cancel
+    if (recognitionRef.current) {
+      try {
+        if (cancel) recognitionRef.current.abort()
+        else recognitionRef.current.stop()
+      } catch {
+        // ignore if already stopped
+      }
+    }
+    if (cancel) {
+      setIsListening(false)
+      setVoiceTranscript("")
+      transcriptRef.current = ""
+    }
+  }, [])
+
+  const toggleMicrophone = useCallback(() => {
+    setVoiceError(null)
+    setIsSleeping(false)
+
+    if (isListening) {
+      stopListening(false)
+      return
+    }
+
+    if (typeof window === "undefined") return
+    const SpeechRecognitionAPI =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+
+    if (!SpeechRecognitionAPI) {
+      setVoiceError(
+        "Tu navegador no soporta dictado por voz. Prueba en Chrome o Edge, o escribe tu consulta abajo."
+      )
+      return
+    }
+
+    try {
+      const recognition = new SpeechRecognitionAPI()
+      recognition.lang = "es-PE"
+      recognition.interimResults = true
+      recognition.continuous = false
+      recognition.maxAlternatives = 1
+
+      transcriptRef.current = ""
+      cancelledMicRef.current = false
+      setVoiceTranscript("")
+
+      recognition.onstart = () => {
+        setIsListening(true)
+        setVoiceError(null)
+      }
+
+      recognition.onresult = (event: any) => {
+        let combined = ""
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0]?.transcript ?? ""
+        }
+        const clean = combined.trim()
+        transcriptRef.current = clean
+        setVoiceTranscript(clean)
+      }
+
+      recognition.onerror = (event: any) => {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          setVoiceError("Permiso de micrófono denegado. Actívalo en tu navegador para dictar tu solicitud.")
+        } else if (event.error === "no-speech") {
+          setVoiceError("No se detectó voz. Intenta hablar un poco más cerca del micrófono.")
+        } else if (event.error !== "aborted") {
+          setVoiceError("No se pudo capturar el audio. Puedes intentar nuevamente o escribir tu consulta.")
+        }
+        setIsListening(false)
+      }
+
+      recognition.onend = () => {
+        setIsListening(false)
+        recognitionRef.current = null
+        const spoken = transcriptRef.current.trim()
+        setVoiceTranscript("")
+        transcriptRef.current = ""
+        if (!cancelledMicRef.current && spoken.length > 0) {
+          void sendRef.current(spoken, imageBase64Ref.current)
+        }
+      }
+
+      recognitionRef.current = recognition
+      recognition.start()
+    } catch {
+      setVoiceError("No se pudo iniciar el micrófono. Verifica los permisos del dispositivo.")
+      setIsListening(false)
+    }
+  }, [isListening, stopListening])
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort()
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [])
+
   const handleResetChat = () => {
-    setMessages([
-      {
-        id: uid(),
-        role: "assistant",
-        text: "¡Listo! ¿En qué servicio técnico o reparación puedo ayudarte?",
-        timestamp: "Ahora",
-      },
-    ])
+    stopListening(true)
+    setMessages([])
     setInput("")
     setImageFile(null)
     setImageBase64(null)
+    setVoiceError(null)
+    setTransitionPhase(null)
+    setIsSleeping(false)
   }
 
   useEffect(() => {
@@ -519,6 +692,8 @@ export function AssistantChat({
         customMessages[catName] || `¡Excelente elección! Busqué a los mejores especialistas en ${catName} para ti:`
 
       setIsLoading(true)
+      setTransitionPhase("thinking")
+      const startedAt = Date.now()
       const API_URL = process.env.NEXT_PUBLIC_API_URL
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
         : "http://localhost:8000/api"
@@ -552,6 +727,16 @@ export function AssistantChat({
             telefono: p.telefono,
           })).slice(0, 3)
 
+          const minThinkingLeft = Math.max(0, 1000 - (Date.now() - startedAt))
+          if (minThinkingLeft > 0) {
+            await new Promise((r) => window.setTimeout(r, minThinkingLeft))
+          }
+          if (!mountedRef.current) return
+
+          setTransitionPhase("success")
+          await new Promise((r) => window.setTimeout(r, 950))
+          if (!mountedRef.current) return
+
           setMessages([
             {
               id: uid(),
@@ -574,7 +759,10 @@ export function AssistantChat({
           ])
         })
         .finally(() => {
-          setIsLoading(false)
+          if (mountedRef.current) {
+            setTransitionPhase(null)
+            setIsLoading(false)
+          }
         })
     }
   }, [initialCategory])
@@ -625,7 +813,10 @@ export function AssistantChat({
     setMessages((prev) => [...prev, userMsg])
     setInput("")
     removeImage()
+    setIsSleeping(false)
     setIsLoading(true)
+    setTransitionPhase("thinking")
+    const startedAt = Date.now()
 
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto"
@@ -744,6 +935,17 @@ export function AssistantChat({
         ? aiData.pasos_solucion
         : getLocalCategoryFallbackSteps(aiData.categoria || "general")
 
+      // Keep the short thinking animation visible briefly, then celebrate with success
+      const minThinkingLeft = Math.max(0, 1100 - (Date.now() - startedAt))
+      if (minThinkingLeft > 0) {
+        await new Promise((r) => window.setTimeout(r, minThinkingLeft))
+      }
+      if (!mountedRef.current) return
+
+      setTransitionPhase("success")
+      await new Promise((r) => window.setTimeout(r, 1050))
+      if (!mountedRef.current) return
+
       setMessages((prev) => [
         ...prev,
         {
@@ -772,215 +974,321 @@ export function AssistantChat({
         },
       ])
     } finally {
-      setIsLoading(false)
+      if (mountedRef.current) {
+        setTransitionPhase(null)
+        setIsLoading(false)
+      }
     }
   }
 
+  sendRef.current = send
+
+  const isTyping = input.trim().length > 0
+  const showCenteredStage =
+    transitionPhase !== null || isListening || (messages.length === 0 && !isLoading)
+
+  // Determine live animation state for Chambista Logo Avatar
+  const stageLogoState: LogoAvatarState =
+    transitionPhase === "thinking"
+      ? "thinking"
+      : transitionPhase === "success"
+        ? "success"
+        : isListening
+          ? "listening"
+          : isTyping
+            ? "typing"
+            : isSleeping
+              ? "sleep"
+              : "idle"
+
   return (
-    <section className="flex-1 min-h-0 flex flex-col w-full bg-background overflow-hidden">
-      {/* ─── AI Agent Header Bar ─── */}
-      <div className="shrink-0 border-b border-border bg-card/90 px-4 py-2.5 backdrop-blur-md">
-        <div className="mx-auto flex max-w-2xl w-full items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="relative flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0e1b5b] via-[#162044] to-primary text-white shadow-md shadow-primary/10 border border-white/10">
-              <Bot className="size-5 text-primary-foreground" />
-              <span className="absolute -top-0.5 -right-0.5 flex size-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex size-3 rounded-full bg-emerald-500 border-2 border-card" />
+    <section
+      ref={sectionRef}
+      className="flex-1 min-h-0 flex flex-col w-full bg-background overflow-hidden"
+    >
+      {/* ─── Center Stage (Waiting / Sleep / Voice / Short Thinking -> Success) OR Messages Area ─── */}
+      {showCenteredStage ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-6 flex flex-col items-center justify-center [scrollbar-width:thin]">
+          <div className="mx-auto max-w-md w-full flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-300">
+            {/* Interactive Centered Chambista Logo Avatar Stage */}
+            <div className="relative flex items-center justify-center mb-3">
+              {/* Ambient Glow / Listening / Success Rings */}
+              {isListening ? (
+                <>
+                  <span className="pointer-events-none absolute size-52 rounded-full bg-primary/15 animate-ping [animation-duration:1.8s]" />
+                  <span className="pointer-events-none absolute size-44 rounded-full border-2 border-[#00DFDF]/45 animate-pulse" />
+                </>
+              ) : transitionPhase === "success" ? (
+                <span className="pointer-events-none absolute size-52 rounded-full bg-gradient-to-tr from-emerald-400/20 via-[#00dfdf]/20 to-[#ff8a00]/20 blur-xl animate-pulse" />
+              ) : transitionPhase === "thinking" ? (
+                <span className="pointer-events-none absolute size-48 rounded-full bg-gradient-to-tr from-[#ff8a00]/18 via-transparent to-[#00dfdf]/18 blur-xl animate-pulse" />
+              ) : (
+                <span className="pointer-events-none absolute size-48 rounded-full bg-gradient-to-tr from-[#ff8a00]/14 via-transparent to-[#00dfdf]/14 blur-xl" />
+              )}
+
+              <div className="relative z-10 flex items-center justify-center p-1">
+                <ChambistaLogoAvatar
+                  size={212}
+                  state={stageLogoState}
+                  follow={!transitionPhase && !isSleeping}
+                  interactive={!transitionPhase}
+                  onBoop={() => {
+                    if (isSleeping) setIsSleeping(false)
+                    else if (isListening) stopListening(false)
+                  }}
+                  ariaLabel="Chambista AI"
+                />
+              </div>
+            </div>
+
+            {/* Live Status Pill */}
+            <div
+              className={`mb-2.5 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                transitionPhase === "success"
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700"
+                  : transitionPhase === "thinking"
+                    ? "border-primary/35 bg-primary/10 text-primary"
+                    : isListening
+                      ? "border-red-500/30 bg-red-500/10 text-red-600"
+                      : isSleeping
+                        ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-700"
+                        : isTyping
+                          ? "border-primary/30 bg-primary/10 text-primary"
+                          : "border-border bg-card text-muted-foreground shadow-xs"
+              }`}
+            >
+              <span
+                className={`size-2 rounded-full ${
+                  transitionPhase === "success"
+                    ? "bg-emerald-500"
+                    : transitionPhase === "thinking"
+                      ? "bg-primary animate-ping"
+                      : isListening
+                        ? "bg-red-500 animate-ping"
+                        : isSleeping
+                          ? "bg-cyan-500 animate-pulse"
+                          : isTyping
+                            ? "bg-primary animate-pulse"
+                            : "bg-emerald-500"
+                }`}
+              />
+              <span>
+                {transitionPhase === "thinking"
+                  ? "Analizando tu solicitud..."
+                  : transitionPhase === "success"
+                    ? "¡Listo! Especialistas encontrados"
+                    : isListening
+                      ? "Hablando... te escucho"
+                      : isSleeping
+                        ? "Zzz... toca o escribe para despertar"
+                        : isTyping
+                          ? "Listo para analizar tu solicitud"
+                          : "Esperando tu consulta o voz"}
               </span>
             </div>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="font-sans text-sm sm:text-base font-extrabold text-foreground truncate">
-                  Chambista AI
-                </h2>
-                <Badge
-                  variant="outline"
-                  className="hidden sm:inline-flex border-primary/30 bg-primary/10 text-primary text-[10px] font-bold px-2 py-0"
-                >
-                  <Sparkles className="size-3 mr-1" /> Asistente Inteligente
-                </Badge>
+            {/* Live Voice Transcript Preview */}
+            {isListening && voiceTranscript && (
+              <div className="mb-3 w-full rounded-2xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm font-semibold text-foreground shadow-xs animate-in fade-in duration-150">
+                “{voiceTranscript}”
               </div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1.5 truncate">
-                <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-                Diagnóstico de fallas y recomendación de técnicos verificados
-              </p>
-            </div>
-          </div>
+            )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleResetChat}
-              title="Reiniciar conversación"
-              className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95"
-            >
-              <RotateCcw className="size-3.5" />
-              <span className="hidden sm:inline">Nueva consulta</span>
-            </button>
+            <h3 className="font-sans text-xl sm:text-2xl font-extrabold tracking-tight text-foreground">
+              {transitionPhase === "thinking"
+                ? "Pensando la mejor solución..."
+                : transitionPhase === "success"
+                  ? "¡Todo listo!"
+                  : isListening
+                    ? "Te estoy escuchando"
+                    : isSleeping
+                      ? "Descansando un momento..."
+                      : "¿Qué necesitas solucionar hoy?"}
+            </h3>
+
+            {!transitionPhase && (
+              <p className="mt-1.5 text-xs sm:text-sm text-muted-foreground max-w-sm leading-relaxed">
+                {isListening
+                  ? "Describe tu problema con tu voz y lo analizaré al instante."
+                  : "Escríbeme, usa el micrófono o adjunta una foto para ayudarte y recomendarte técnicos verificados."}
+              </p>
+            )}
+
+            {/* Compact stop/cancel actions ONLY while microphone is actively recording */}
+            {isListening && !transitionPhase && (
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => stopListening(false)}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
+                >
+                  <MicOff className="size-3.5" />
+                  <span>Detener y analizar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stopListening(true)}
+                  className="inline-flex items-center gap-1.5 rounded-2xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95"
+                >
+                  <X className="size-3.5" />
+                  <span>Cancelar</span>
+                </button>
+              </div>
+            )}
+
+            {voiceError && (
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800">
+                <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+                <span className="text-left">{voiceError}</span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceError(null)}
+                  className="ml-auto text-amber-700 hover:text-amber-900"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
-      </div>
-
-      {/* ─── Messages Area ─── */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-3.5 [scrollbar-width:thin]">
-        <div className="mx-auto max-w-2xl w-full space-y-3.5">
-          {messages.map((msg) => {
-            const isAI = msg.role === "assistant"
-
-            return (
-              <div
-                key={msg.id}
-                className={`flex gap-3 sm:gap-4 ${isAI ? "flex-row" : "flex-row-reverse"}`}
-              >
-                {/* Avatar */}
-                {isAI ? (
-                  <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0e1b5b] to-[#162044] text-white shadow-sm border border-white/10 mt-0.5">
-                    <Bot className="size-5 text-primary" />
-                  </div>
-                ) : (
-                  <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm mt-0.5">
-                    <UserIcon className="size-5" />
-                  </div>
-                )}
-
-                {/* Message Content */}
-                <div
-                  className={`flex flex-col max-w-[92%] sm:max-w-[88%] ${
-                    isAI ? "items-start" : "items-end"
-                  }`}
+      ) : (
+        <div
+          ref={scrollRef}
+          className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-3.5 [scrollbar-width:thin]"
+        >
+          <div className="mx-auto max-w-2xl w-full space-y-3.5">
+            {messages.length > 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleResetChat}
+                  title="Reiniciar conversación"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95"
                 >
-                  {/* Sender Header */}
-                  <div className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground px-1">
-                    <span className="font-bold text-foreground">
-                      {isAI ? "Chambista AI" : "Tú"}
-                    </span>
-                    <span>•</span>
-                    <span className="text-[11px]">{msg.timestamp || "Ahora"}</span>
-                  </div>
+                  <RotateCcw className="size-3" />
+                  <span>Nueva consulta</span>
+                </button>
+              </div>
+            )}
+            {messages.map((msg) => {
+              const isAI = msg.role === "assistant"
 
-                  {/* Bubble */}
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex gap-3 sm:gap-4 ${isAI ? "flex-row" : "flex-row-reverse"}`}
+                >
+                  {/* Avatar */}
+                  {isAI ? (
+                    <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-2xl bg-card border border-border/80 shadow-xs mt-0.5">
+                      <ChambistaLogoAvatar
+                        size={32}
+                        frozen
+                        glowIntensity={0}
+                        ariaLabel="Chambista AI"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm mt-0.5">
+                      <UserIcon className="size-5" />
+                    </div>
+                  )}
+
+                  {/* Message Content */}
                   <div
-                    className={`rounded-2xl px-4 py-3 text-sm sm:text-[15px] leading-relaxed shadow-xs ${
-                      isAI
-                        ? "bg-card border border-border/80 text-foreground"
-                        : "bg-gradient-to-r from-primary to-amber-600 text-white font-medium"
+                    className={`flex flex-col max-w-[92%] sm:max-w-[88%] ${
+                      isAI ? "items-start" : "items-end"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap">{msg.text}</p>
+                    {/* Sender Header */}
+                    <div className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground px-1">
+                      <span className="font-bold text-foreground">
+                        {isAI ? "Chambista AI" : "Tú"}
+                      </span>
+                      <span>•</span>
+                      <span className="text-[11px]">{msg.timestamp || "Ahora"}</span>
+                    </div>
 
-                    {/* Image Attachment inside Bubble */}
-                    {msg.image && (
-                      <div className="mt-3 overflow-hidden rounded-xl border border-white/20 shadow-xs">
-                        <img
-                          src={msg.image}
-                          alt="Problema adjunto"
-                          className="max-h-60 w-auto object-cover rounded-lg"
-                        />
+                    {/* Bubble */}
+                    <div
+                      className={`rounded-2xl px-4 py-3 text-sm sm:text-[15px] leading-relaxed shadow-xs ${
+                        isAI
+                          ? "bg-card border border-border/80 text-foreground"
+                          : "bg-gradient-to-r from-primary to-amber-600 text-white font-medium"
+                      }`}
+                    >
+                      <p className="whitespace-pre-wrap">{msg.text}</p>
+
+                      {/* Image Attachment inside Bubble */}
+                      {msg.image && (
+                        <div className="mt-3 overflow-hidden rounded-xl border border-white/20 shadow-xs">
+                          <img
+                            src={msg.image}
+                            alt="Problema adjunto"
+                            className="max-h-60 w-auto object-cover rounded-lg"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 3 Steps Solution Cards */}
+                    {msg.diagnostic?.pasos_solucion &&
+                      msg.diagnostic.pasos_solucion.length > 0 && (
+                        <SolutionStepsCard steps={msg.diagnostic.pasos_solucion} />
+                      )}
+
+                    {/* Recommended Specialists Cards Grid */}
+                    {msg.providers && msg.providers.length > 0 && (
+                      <div className="mt-4 flex w-full flex-col gap-3">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                            <ShieldCheck className="size-4 text-emerald-600" />
+                            Especialistas recomendados ({msg.providers.length})
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            Calificación 4.5+ ★
+                          </span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-1">
+                          {msg.providers.map((p) => (
+                            <SpecialistCard
+                              key={p.id}
+                              provider={p}
+                              onSelect={onSelectProvider}
+                              onMessage={onMessageProvider}
+                            />
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
-
-                  {/* Diagnostic Badge Card if present */}
-                  {msg.diagnostic && (
-                    <div className="mt-3 w-full rounded-2xl border border-primary/20 bg-primary/5 p-3.5 text-xs text-foreground space-y-2 shadow-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold flex items-center gap-1.5 text-primary uppercase tracking-wide text-[11px]">
-                          <Sparkles className="size-3.5" />
-                          Diagnóstico Técnico Inicial
-                        </span>
-                        {msg.diagnostic.urgencia && (
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 font-bold uppercase text-[10px] ${
-                              msg.diagnostic.urgencia === "alta"
-                                ? "bg-red-500/15 text-red-600 border border-red-500/20"
-                                : "bg-amber-500/15 text-amber-600 border border-amber-500/20"
-                            }`}
-                          >
-                            Urgencia: {msg.diagnostic.urgencia}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                        {msg.diagnostic.categoria && (
-                          <p>
-                            <strong className="text-foreground">Especialidad:</strong>{" "}
-                            {msg.diagnostic.categoria}
-                          </p>
-                        )}
-                        <p>
-                          <strong className="text-foreground">Estado:</strong> Técnicos
-                          verificados disponibles para envío
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 3 Steps Solution Cards */}
-                  {msg.diagnostic?.pasos_solucion && msg.diagnostic.pasos_solucion.length > 0 && (
-                    <SolutionStepsCard steps={msg.diagnostic.pasos_solucion} />
-                  )}
-
-                  {/* Recommended Specialists Cards Grid */}
-                  {msg.providers && msg.providers.length > 0 && (
-                    <div className="mt-4 flex w-full flex-col gap-3">
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                          <ShieldCheck className="size-4 text-emerald-600" />
-                          Especialistas recomendados ({msg.providers.length})
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          Calificación 4.5+ ★
-                        </span>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-1">
-                        {msg.providers.map((p) => (
-                          <SpecialistCard
-                            key={p.id}
-                            provider={p}
-                            onSelect={onSelectProvider}
-                            onMessage={onMessageProvider}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
-              </div>
-            )
-          })}
-
-          {/* AI Thinking Animation */}
-          {isLoading && (
-            <div className="flex items-start gap-3 sm:gap-4">
-              <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0e1b5b] to-[#162044] text-white shadow-sm border border-white/10 animate-pulse">
-                <Sparkles className="size-5 text-primary" />
-              </div>
-
-              <div className="rounded-2xl border border-border/80 bg-card px-4 py-3 shadow-xs">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    Chambista AI está analizando tu solicitud...
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <span className="size-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]" />
-                    <span className="size-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.15s]" />
-                    <span className="size-1.5 rounded-full bg-primary animate-bounce" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+              )
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ─── Suggestion Prompts & Input Area ─── */}
       <div className="shrink-0 bg-background/95 px-3 sm:px-4 pb-2 pt-1.5 border-t border-border backdrop-blur-md">
         <div className="mx-auto max-w-2xl w-full space-y-2">
+          {!showCenteredStage && voiceError && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800">
+              <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+              <span className="truncate">{voiceError}</span>
+              <button
+                type="button"
+                onClick={() => setVoiceError(null)}
+                className="ml-auto text-amber-700 hover:text-amber-900"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Quick Suggestions Chips */}
-          {messages.length <= 2 && (
+          {messages.length === 0 && !transitionPhase && !isListening && (
             <div className="space-y-1">
               <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-1">
                 Consultas rápidas:
@@ -1090,10 +1398,29 @@ export function AssistantChat({
                     send(input, imageBase64)
                   }
                 }}
-                placeholder="Describe tu problema (ej: fuga de agua, sin luz)..."
-                className="min-h-[40px] max-h-[120px] w-full resize-none bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground overflow-y-auto"
+                placeholder={isListening ? "Escuchando..." : "¿Qué necesitas?"}
+                className="min-h-[38px] max-h-[120px] w-full resize-none bg-transparent py-2 text-sm leading-snug outline-none placeholder:text-muted-foreground overflow-y-auto"
                 rows={1}
               />
+
+              {/* Botón de micrófono */}
+              <button
+                type="button"
+                onClick={toggleMicrophone}
+                aria-label={isListening ? "Detener micrófono" : "Hablar por micrófono"}
+                title={
+                  isListening
+                    ? "Detener micrófono y analizar"
+                    : "Dictar problema con el micrófono"
+                }
+                className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 ${
+                  isListening
+                    ? "bg-red-600 text-white shadow-sm shadow-red-500/30 animate-pulse"
+                    : "text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                }`}
+              >
+                {isListening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+              </button>
 
               <button
                 type="button"
@@ -1110,11 +1437,6 @@ export function AssistantChat({
               </button>
             </div>
           </div>
-
-          <p className="text-center text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-            <Sparkles className="size-3 text-primary shrink-0" />
-            <span>Diagnóstico inteligente y técnicos verificados en tu zona.</span>
-          </p>
         </div>
       </div>
     </section>

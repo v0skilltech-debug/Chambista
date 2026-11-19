@@ -1,49 +1,67 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
-import { Hammer, Bell, MapPin, LogOut, Star, ShieldCheck, Heart, HelpCircle, Settings, Home, Search, MessageSquare, User, ChevronRight, Briefcase, CreditCard, Trash, Plus, ArrowLeft, Wallet, Check, Loader2, Building2, Lock, Download, RefreshCw, Key, FileText, CheckCircle2 } from "lucide-react"
+import { Bell, MapPin, LogOut, Star, ShieldCheck, Heart, HelpCircle, Settings, Home, Search, MessageSquare, User, ChevronRight, Briefcase, ArrowLeft, Loader2, Lock, Download, RefreshCw, Key, FileText, CheckCircle2 } from "lucide-react"
 import type { Provider } from "@/lib/chambista-data"
 import { HomeScreen } from "./home-screen"
-import { SearchView } from "./search-view"
-import { EmpresasView } from "./empresas-view"
-import { ProviderCard } from "./provider-card"
-import { ProviderDetail } from "./provider-detail"
-import { ChatView } from "./chat-view"
-import { ProviderDashboardView } from "./provider-dashboard-view"
-import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
-import { Label } from "@/components/ui/label"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { MobileBottomNav } from "./mobile-bottom-nav"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+
+function TabLoadingFallback() {
+  return (
+    <div className="flex flex-1 min-h-[260px] items-center justify-center p-8">
+      <Loader2 className="size-7 animate-spin text-primary" />
+    </div>
+  )
+}
+
+const SearchView = dynamic(
+  () => import("./search-view").then((m) => m.SearchView),
+  { ssr: false, loading: () => <TabLoadingFallback /> }
+)
+const EmpresasView = dynamic(
+  () => import("./empresas-view").then((m) => m.EmpresasView),
+  { ssr: false, loading: () => <TabLoadingFallback /> }
+)
+const ChatView = dynamic(
+  () => import("./chat-view").then((m) => m.ChatView),
+  { ssr: false, loading: () => <TabLoadingFallback /> }
+)
+const ProviderDashboardView = dynamic(
+  () => import("./provider-dashboard-view").then((m) => m.ProviderDashboardView),
+  { ssr: false, loading: () => <TabLoadingFallback /> }
+)
+const OnboardingWizard = dynamic(
+  () => import("@/components/onboarding/onboarding-wizard").then((m) => m.OnboardingWizard),
+  { ssr: false, loading: () => <TabLoadingFallback /> }
+)
+const ProviderCard = dynamic(
+  () => import("./provider-card").then((m) => m.ProviderCard),
+  { ssr: false }
+)
+const ProviderDetail = dynamic(
+  () => import("./provider-detail").then((m) => m.ProviderDetail),
+  { ssr: false }
+)
 
 export type Tab = "inicio" | "buscar" | "servicios" | "recordatorios" | "perfil" | "empresas"
 
 export function ChambistaApp() {
   const router = useRouter()
-  const [user, setUser] = useState<{ name: string; rol: string }>(() => {
-    if (typeof window !== "undefined") {
-      const rol = localStorage.getItem("chambista_rol")
-      const nombre = localStorage.getItem("chambista_nombre")
-      if (rol && nombre) return { name: nombre, rol }
-    }
-    return { name: "Invitado", rol: "cliente" }
+  const [user, setUser] = useState<{ name: string; rol: string }>({
+    name: "Invitado",
+    rol: "cliente",
   })
   const [tab, setTab] = useState<Tab>("inicio")
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["inicio"]))
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null)
   const [searchCategory, setSearchCategory] = useState<string | null>(null)
   const [activeChatProvider, setActiveChatProvider] = useState<Provider | null>(null)
 
-  const [hasRegisteredServices, setHasRegisteredServices] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return (
-        localStorage.getItem("chambista_proveedor_registrado") === "true" ||
-        localStorage.getItem("chambista_rol") === "proveedor"
-      )
-    }
-    return false
-  })
+  const [hasRegisteredServices, setHasRegisteredServices] = useState<boolean>(false)
 
   const [userMode, setUserMode] = useState<"cliente" | "proveedor">("cliente")
   const [showEditWizard, setShowEditWizard] = useState(false)
@@ -88,7 +106,7 @@ useEffect(() => {
     return () => window.removeEventListener("storage", handleStorageChange)
   }, [])
 
-function handleTabChange(newTab: Tab) {
+const handleTabChange = useCallback((newTab: Tab) => {
   setSelectedProvider(null)
   setActiveChatProvider(null)
   if (newTab === "servicios") {
@@ -98,22 +116,39 @@ function handleTabChange(newTab: Tab) {
   } else {
     setUserMode("cliente")
   }
+  setVisitedTabs((prev) => {
+    if (prev.has(newTab)) return prev
+    const next = new Set(prev)
+    next.add(newTab)
+    return next
+  })
   setTab(newTab)
   if (typeof window !== "undefined") {
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
-}
+}, [hasRegisteredServices])
 
-function goToCategory(categoryId: string) {
+const goToCategory = useCallback((categoryId: string) => {
   setSearchCategory(categoryId)
   handleTabChange("buscar")
-}
+}, [handleTabChange])
 
-const handleMessageProvider = (provider: Provider) => {
+const handleMessageProvider = useCallback((provider: Provider) => {
   setActiveChatProvider(provider)
   setSelectedProvider(null)
+  setVisitedTabs((prev) => {
+    if (prev.has("recordatorios")) return prev
+    const next = new Set(prev)
+    next.add("recordatorios")
+    return next
+  })
   setTab("recordatorios")
-}
+}, [])
+
+const renderProviderCard = useCallback(
+  (p: Provider) => <ProviderCard provider={p} onSelect={setSelectedProvider} />,
+  []
+)
 
 const navTabs = [
   { id: "inicio" as Tab, label: "Inicio", icon: Home },
@@ -138,6 +173,10 @@ return (
         <img
           src="/logo-chambista-oficial.png"
           alt="Chambista"
+          width={120}
+          height={32}
+          fetchPriority="high"
+          decoding="sync"
           className="h-8 w-auto object-contain cursor-pointer"
           onClick={() => handleTabChange("inicio")}
         />
@@ -194,7 +233,7 @@ return (
             type="button"
             onClick={() => {
               setUserMode("proveedor")
-              setTab("servicios")
+              handleTabChange("servicios")
             }}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${userMode === "proveedor"
                 ? "bg-primary text-primary-foreground shadow-xs"
@@ -220,8 +259,8 @@ return (
     {/* ─── Main ─── */}
     <main
       className={`flex-1 min-h-0 flex flex-col ${isChatTab
-          ? "overflow-hidden pb-16 lg:pb-0"
-          : "overflow-y-auto pb-24 lg:pb-8"
+          ? "overflow-hidden pb-[96px] lg:pb-0"
+          : "overflow-y-auto pb-28 lg:pb-8"
         }`}
     >
       <div className={isChatTab ? "flex-1 min-h-0 flex flex-col w-full" : "mx-auto max-w-7xl w-full"}>
@@ -234,134 +273,96 @@ return (
         </div>
 
         <div className={tab === "buscar" ? "flex-1 min-h-0 flex flex-col w-full" : "hidden"}>
-          <SearchView
-            initialCategory={searchCategory}
-            onSelect={setSelectedProvider}
-            onMessageProvider={(p) => handleMessageProvider(p)}
-            renderCard={(p) => <ProviderCard provider={p} onSelect={setSelectedProvider} />}
-          />
+          {visitedTabs.has("buscar") && (
+            <SearchView
+              initialCategory={searchCategory}
+              onSelect={setSelectedProvider}
+              onMessageProvider={handleMessageProvider}
+              renderCard={renderProviderCard}
+            />
+          )}
         </div>
 
         <div className={tab === "servicios" ? "block" : "hidden"}>
-              {hasRegisteredServices && !showEditWizard ? (
-                <ProviderDashboardView
-                  onEditServices={() => setShowEditWizard(true)}
-                  onSwitchToClient={() => {
-                    setUserMode("cliente")
-                    handleTabChange("inicio")
+          {visitedTabs.has("servicios") && (
+            hasRegisteredServices && !showEditWizard ? (
+              <ProviderDashboardView
+                onEditServices={() => setShowEditWizard(true)}
+                onSwitchToClient={() => {
+                  setUserMode("cliente")
+                  handleTabChange("inicio")
+                }}
+              />
+            ) : (
+              <div className="py-4 sm:py-6 px-3 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
+                <OnboardingWizard
+                  initialAccountDone={true}
+                  onCancel={() => {
+                    setShowEditWizard(false)
+                    if (hasRegisteredServices) {
+                      setUserMode("proveedor")
+                    } else {
+                      handleTabChange("inicio")
+                    }
+                  }}
+                  inApp={true}
+                  onFinishProfile={() => {
+                    setHasRegisteredServices(true)
+                    setShowEditWizard(false)
+                    setUserMode("proveedor")
+                    handleTabChange("servicios")
                   }}
                 />
-          ) : (
-          <div className="py-4 sm:py-6 px-3 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
-            <OnboardingWizard
-              initialAccountDone={true}
-              onCancel={() => {
-                setShowEditWizard(false)
-                if (hasRegisteredServices) {
-                  setUserMode("proveedor")
-                } else {
-                  handleTabChange("inicio")
-                }
-              }}
-              inApp={true}
-              onFinishProfile={() => {
-                setHasRegisteredServices(true)
-                setShowEditWizard(false)
-                setUserMode("proveedor")
-                setTab("servicios")
-              }}
-            />
-          </div>
-            )}
+              </div>
+            )
+          )}
         </div>
 
         <div className={tab === "empresas" ? "block" : "hidden"}>
-          <EmpresasView
-            onSelectEmpresa={(empresa) => setSelectedProvider(empresa)}
-            onGoToServicios={() => handleTabChange("servicios")}
-          />
+          {visitedTabs.has("empresas") && (
+            <EmpresasView
+              onSelectEmpresa={(empresa) => setSelectedProvider(empresa)}
+              onGoToServicios={() => handleTabChange("servicios")}
+            />
+          )}
         </div>
 
         <div className={tab === "recordatorios" ? "flex-1 min-h-0 flex flex-col w-full" : "hidden"}>
-          <ChatView
-            activeProvider={activeChatProvider}
-            onBack={() => setActiveChatProvider(null)}
-            onSelectProvider={handleMessageProvider}
-            onGoToBuscar={() => handleTabChange("buscar")}
-            username={user.name}
-          />
+          {visitedTabs.has("recordatorios") && (
+            <ChatView
+              activeProvider={activeChatProvider}
+              onBack={() => setActiveChatProvider(null)}
+              onSelectProvider={handleMessageProvider}
+              onGoToBuscar={() => handleTabChange("buscar")}
+              username={user.name}
+            />
+          )}
         </div>
 
         <div className={tab === "perfil" ? "block" : "hidden"}>
-          <ProfileView
-            user={user}
-            onLogout={() => {
-              localStorage.removeItem("chambista_token")
-              localStorage.removeItem("chambista_rol")
-              localStorage.removeItem("chambista_nombre")
-              router.replace("/")
-            }}
-            onSelectProvider={setSelectedProvider}
-            router={router}
-          />
+          {visitedTabs.has("perfil") && (
+            <ProfileView
+              user={user}
+              onLogout={() => {
+                localStorage.removeItem("chambista_token")
+                localStorage.removeItem("chambista_rol")
+                localStorage.removeItem("chambista_nombre")
+                router.replace("/")
+              }}
+              onSelectProvider={setSelectedProvider}
+              router={router}
+            />
+          )}
         </div>
       </div>
     </main>
 
-    {/* ─── Mobile Bottom Nav ─── */}
-    <nav
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
-      style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-    >
-      <div
-        className="w-full max-w-md mx-auto px-1 h-16"
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-around",
-        }}
-      >
-        {navTabs.map((t) => {
-          const Icon = t.icon
-          const active = tab === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => handleTabChange(t.id)}
-              className={`flex flex-col items-center justify-center h-full py-1 px-0.5 transition-all outline-none focus:outline-none select-none ${active ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                }`}
-              style={{
-                flex: "1 1 0%",
-                minWidth: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "transparent",
-                border: "none",
-                outline: "none",
-                boxShadow: "none",
-              }}
-            >
-              <div
-                className={`flex items-center justify-center size-8 rounded-full transition-all duration-200 ${active ? "bg-primary/10 text-primary scale-110" : "text-muted-foreground"
-                  }`}
-              >
-                <Icon className={`size-5 ${active ? "stroke-[2.5]" : "stroke-[1.8]"}`} />
-              </div>
-              <span
-                className={`text-[10px] sm:text-[11px] leading-tight tracking-tight truncate w-full text-center mt-0.5 ${active ? "font-bold text-primary" : "font-medium"
-                  }`}
-              >
-                {t.label}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-    </nav>
+    {/* ─── Mobile Bottom Nav (Montañita + Hexágono Naranja) ─── */}
+    <MobileBottomNav
+      activeTab={tab}
+      onTabChange={handleTabChange}
+      centerLabel={hasRegisteredServices ? "Proveedor" : "Mis servicios"}
+    />
 
     {/* Provider detail overlay */}
     {selectedProvider && (
@@ -377,26 +378,13 @@ return (
 
 function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { name: string, rol: string }; onLogout: () => void; onSelectProvider?: (p: any) => void; router: any }) {
   const isProvider = user.rol === "proveedor" || user.rol === "ambos"
-  const [subView, setSubView] = useState<'menu' | 'pagos' | 'favoritos' | 'reseñas' | 'privacidad'>('menu')
-  const [cards, setCards] = useState<any[]>([])
-  const [transactions, setTransactions] = useState<any[]>([])
-  const [loadingCards, setLoadingCards] = useState(false)
-  const [showAddCard, setShowAddCard] = useState(false)
-  const [submittingCard, setSubmittingCard] = useState(false)
+  const [subView, setSubView] = useState<'menu' | 'favoritos' | 'reseñas' | 'privacidad'>('menu')
 
   // Favorites & Reviews states
   const [favoriteProviders, setFavoriteProviders] = useState<any[]>([])
   const [clientReviews, setClientReviews] = useState<any[]>([])
   const [loadingFavs, setLoadingFavs] = useState(false)
   const [loadingReviews, setLoadingReviews] = useState(false)
-
-  // Card form state
-  const [cardNumber, setCardNumber] = useState("")
-  const [cardholder, setCardholder] = useState("")
-  const [expMonth, setExpMonth] = useState("12")
-  const [expYear, setExpYear] = useState("2028")
-  const [brand, setBrand] = useState("Visa")
-  const [cvv, setCvv] = useState("")
 
   const handleExportData = () => {
     try {
@@ -437,17 +425,14 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
   const menuItems = [
     { icon: Heart, label: "Profesionales guardados", sub: "Tus favoritos", action: () => setSubView('favoritos') },
     { icon: Star, label: "Mis reseñas", sub: "Valora tus servicios", action: () => setSubView('reseñas') },
-    { icon: CreditCard, label: "Métodos de pago", sub: "Gestiona tu billetera y tarjetas", action: () => setSubView('pagos') },
     { icon: ShieldCheck, label: "Privacidad y Seguridad", sub: "Cifrado y Ley N° 29733 (ARCO)", action: () => setSubView('privacidad') },
     { icon: Settings, label: "Configuración", sub: "Cuenta y privacidad", action: () => setSubView('privacidad') },
     { icon: HelpCircle, label: "Ayuda y soporte", sub: "Centro de ayuda y atención", action: () => window.open("https://wa.me/51954123456?text=Hola%20Chambista,%20necesito%20ayuda%20con%20la%20plataforma", "_blank") },
   ]
 
-  // Load cards & transactions when payments view is active
+  // Load favorites or reviews when subview changes
   useEffect(() => {
-    if (subView === 'pagos') {
-      loadPaymentData();
-    } else if (subView === 'favoritos') {
+    if (subView === 'favoritos') {
       loadFavorites();
     } else if (subView === 'reseñas') {
       loadClientReviews();
@@ -509,89 +494,6 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
       setLoadingReviews(false)
     }
   }
-
-  const loadPaymentData = async () => {
-    setLoadingCards(true);
-    const token = localStorage.getItem("chambista_token");
-    if (!token) return;
-
-    try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const [cardsRes, transRes] = await Promise.all([
-        fetch(`${apiBase}/api/payments/methods`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${apiBase}/api/payments/transactions`, { headers: { Authorization: `Bearer ${token}` } })
-      ]);
-
-      if (cardsRes.ok) setCards(await cardsRes.json());
-      if (transRes.ok) setTransactions(await transRes.json());
-    } catch (e) {
-      console.error("Error loading payment details", e);
-    } finally {
-      setLoadingCards(false);
-    }
-  };
-
-  const handleAddCard = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmittingCard(true);
-    const token = localStorage.getItem("chambista_token");
-    if (!token) return;
-
-    try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const res = await fetch(`${apiBase}/api/payments/methods`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          brand,
-          number: cardNumber,
-          exp_month: parseInt(expMonth),
-          exp_year: parseInt(expYear),
-          cardholder
-        })
-      });
-
-      if (res.ok) {
-        alert("Tarjeta guardada correctamente.");
-        setCardNumber("");
-        setCardholder("");
-        setCvv("");
-        setShowAddCard(false);
-        loadPaymentData();
-      } else {
-        const err = await res.json();
-        alert("Error: " + (err.detail || "Datos inválidos."));
-      }
-    } catch (e) {
-      alert("No se pudo agregar la tarjeta.");
-    } finally {
-      setSubmittingCard(false);
-    }
-  };
-
-  const handleDeleteCard = async (cardId: number) => {
-    if (!confirm("¿Seguro que deseas eliminar esta tarjeta?")) return;
-    const token = localStorage.getItem("chambista_token");
-    if (!token) return;
-
-    try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const res = await fetch(`${apiBase}/api/payments/methods/${cardId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        setCards(prev => prev.filter(c => c.id !== cardId));
-      } else {
-        alert("No se pudo eliminar la tarjeta.");
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   if (subView === 'favoritos') {
     return (
@@ -687,198 +589,6 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
     )
   }
 
-  if (subView === 'pagos') {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
-        {/* Back Button & Header */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => { setSubView('menu'); setShowAddCard(false); }}
-            className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
-          >
-            <ArrowLeft className="size-5" />
-          </button>
-          <div>
-            <h2 className="text-xl font-extrabold text-foreground">Métodos de pago</h2>
-            <p className="text-xs text-muted-foreground">Administra tus tarjetas y transacciones</p>
-          </div>
-        </div>
-
-        {/* Saved Cards List */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <CreditCard className="size-4 text-primary" /> Tarjetas guardadas
-            </h3>
-            <button
-              onClick={() => setShowAddCard(p => !p)}
-              className="flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-            >
-              <Plus className="size-3.5" /> Agregar tarjeta
-            </button>
-          </div>
-
-          {showAddCard && (
-            <form onSubmit={handleAddCard} className="rounded-2xl border border-border bg-card p-5 space-y-4 animate-in zoom-in-95 duration-200">
-              <h4 className="text-xs font-bold text-foreground">Nueva tarjeta de pago</h4>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2 space-y-1.5">
-                  <Label htmlFor="brand-select">Franquicia</Label>
-                  <select
-                    id="brand-select"
-                    value={brand}
-                    onChange={e => setBrand(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  >
-                    <option value="Visa">Visa</option>
-                    <option value="Mastercard">Mastercard</option>
-                    <option value="American Express">American Express</option>
-                  </select>
-                </div>
-
-                <div className="col-span-2 space-y-1.5">
-                  <Label htmlFor="card-num">Número de tarjeta</Label>
-                  <Input
-                    id="card-num"
-                    type="text"
-                    placeholder="xxxx xxxx xxxx xxxx"
-                    value={cardNumber}
-                    onChange={(e: any) => setCardNumber(e.target.value.replace(/\D/g, '').substring(0, 16))}
-                    required
-                  />
-                </div>
-
-                <div className="col-span-2 space-y-1.5">
-                  <Label htmlFor="card-holder">Titular de la tarjeta</Label>
-                  <Input
-                    id="card-holder"
-                    type="text"
-                    placeholder="Ej. JOSHUA MENDOZA"
-                    value={cardholder}
-                    onChange={(e: any) => setCardholder(e.target.value.toUpperCase())}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="exp-m">Vencimiento</Label>
-                  <div className="flex gap-1.5">
-                    <select
-                      id="exp-m"
-                      value={expMonth}
-                      onChange={e => setExpMonth(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-2 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(m => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                    <select
-                      id="exp-y"
-                      value={expYear}
-                      onChange={e => setExpYear(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-2 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      {Array.from({ length: 10 }, (_, i) => String(2026 + i)).map(y => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="card-cvv">CVV</Label>
-                  <Input
-                    id="card-cvv"
-                    type="password"
-                    placeholder="•••"
-                    value={cvv}
-                    onChange={(e: any) => setCvv(e.target.value.replace(/\D/g, '').substring(0, 4))}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddCard(false)}>Cancelar</Button>
-                <Button type="submit" size="sm" disabled={submittingCard}>
-                  {submittingCard ? <Loader2 className="size-3.5 animate-spin" /> : "Guardar Tarjeta"}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {loadingCards ? (
-            <div className="flex justify-center py-4"><Loader2 className="size-6 text-primary animate-spin" /></div>
-          ) : cards.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-muted-foreground text-xs">
-              No tienes tarjetas guardadas. Agrega una para facilitar tus contrataciones.
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {cards.map(c => (
-                <div key={c.id} className="relative rounded-2xl border border-border bg-gradient-to-br from-slate-900 to-blue-950 p-4 text-white shadow-sm flex flex-col justify-between min-h-32">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-bold uppercase tracking-wider">{c.brand}</span>
-                    <button
-                      onClick={() => handleDeleteCard(c.id)}
-                      className="text-white/60 hover:text-white transition-colors p-1 rounded hover:bg-white/10"
-                    >
-                      <Trash className="size-4" />
-                    </button>
-                  </div>
-                  <div className="space-y-1.5">
-                    <p className="text-sm font-mono tracking-widest">•••• •••• •••• {c.last4}</p>
-                    <div className="flex justify-between text-[10px] text-white/60 font-sans">
-                      <p className="truncate max-w-36">{c.cardholder}</p>
-                      <p>{String(c.exp_month).padStart(2, '0')}/{c.exp_year.toString().slice(-2)}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Transactions List */}
-        <div className="space-y-4 pt-2">
-          <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-            <Wallet className="size-4 text-primary" /> Historial de transacciones
-          </h3>
-
-          {loadingCards ? (
-            <div className="flex justify-center py-4"><Loader2 className="size-6 text-primary animate-spin" /></div>
-          ) : transactions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-muted-foreground text-xs">
-              Aún no tienes transacciones realizadas en la plataforma.
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-2xl border border-border bg-card divide-y divide-border">
-              {transactions.map(t => (
-                <div key={t.id} className="flex items-center justify-between p-4 text-xs font-medium">
-                  <div className="space-y-1">
-                    <p className="font-semibold text-foreground">{t.service}</p>
-                    <p className="text-[10px] text-muted-foreground">Con: {t.counterpart} • {t.date}</p>
-                  </div>
-                  <div className="text-right space-y-1">
-                    <p className={`font-bold ${t.type === 'ingreso' ? 'text-green-600' : 'text-foreground'}`}>
-                      {t.type === 'ingreso' ? '+' : '-'} S/ {t.amount.toFixed(2)}
-                    </p>
-                    <span className={`inline-block text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wide ${t.status === 'completado' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-                      }`}>
-                      {t.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   if (subView === 'privacidad') {
     return (
       <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
@@ -907,7 +617,7 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
               <span className="inline-block size-2 rounded-full bg-emerald-500 animate-pulse" />
             </p>
             <p className="text-xs opacity-90 mt-0.5">
-              Protocolo TLS 1.3 activo, autenticación con tokens y almacenamiento bancario PCI-DSS.
+              Protocolo TLS 1.3 activo y autenticación segura con tokens JWT.
             </p>
           </div>
         </div>
@@ -939,11 +649,11 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
 
             <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
               <div className="flex items-center gap-2 text-primary font-bold text-sm">
-                <CreditCard className="size-4" />
-                <h4>Seguridad Financiera PCI-DSS</h4>
+                <ShieldCheck className="size-4" />
+                <h4>Acuerdo Directo sin Tarjetas</h4>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Chambista no almacena números completos de tarjetas ni códigos CVV. Solo se registran los últimos 4 dígitos para tu propia referencia visual.
+                Chambista no solicita ni almacena datos de tarjetas bancarias. El pago se acuerda directamente entre tú y el especialista.
               </p>
             </div>
 

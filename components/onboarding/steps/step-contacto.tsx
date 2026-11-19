@@ -1,21 +1,23 @@
 'use client'
 
-import { BadgeCheck, ShieldCheck, MapPin, Phone, Mail, UploadCloud } from 'lucide-react'
+import { BadgeCheck, ShieldCheck, MapPin, Phone, AlertCircle } from 'lucide-react'
 import type { StepProps } from '../onboarding-wizard'
 import { PhotoUpload } from '../photo-upload'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PERU, getProvincias, getDistritos } from '@/lib/peru-locations'
+import { isValidEmail, isValidPeruPhone } from '@/lib/onboarding-validation'
 
 export function StepContacto({ data, update }: StepProps) {
   const isEmpresa = data.tipoCuenta === 'empresa'
+  const phoneValid = isValidPeruPhone(data.celular)
+  const phoneHasError = data.celular.length > 0 && !phoneValid
+  const emailValid = isValidEmail(data.correo)
+  const emailHasError = data.correo.trim().length > 0 && !emailValid
 
   function verificarCelular() {
-    if (data.celular.length < 9) {
-      alert('Ingresa un número de celular válido de 9 dígitos.')
-      return
-    }
+    if (!phoneValid) return
     update({ celularVerificado: true })
   }
 
@@ -74,29 +76,49 @@ export function StepContacto({ data, update }: StepProps) {
             )}
           </div>
           <div className="flex gap-2">
-            <Input
-              id="celular"
-              inputMode="tel"
-              maxLength={12}
-              placeholder="Ej. 987 654 321"
-              value={data.celular}
-              onChange={(e) => update({ celular: e.target.value.replace(/\D/g, ''), celularVerificado: false })}
-              className="h-11 rounded-xl bg-card border-border focus:border-primary focus:ring-1 focus:ring-primary font-mono text-sm"
-            />
+            <div className="relative flex-1">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+                +51
+              </span>
+              <Input
+                id="celular"
+                inputMode="numeric"
+                maxLength={9}
+                placeholder="987654321"
+                value={data.celular}
+                onChange={(e) =>
+                  update({
+                    celular: e.target.value.replace(/\D/g, '').slice(0, 9),
+                    celularVerificado: false,
+                  })
+                }
+                className={`h-11 rounded-xl bg-card pl-11 font-mono text-sm ${phoneHasError
+                    ? 'border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500'
+                    : 'border-border focus:border-primary focus:ring-1 focus:ring-primary'
+                  }`}
+              />
+            </div>
             <Button
               type="button"
               variant={data.celularVerificado ? 'secondary' : 'default'}
               onClick={verificarCelular}
-              disabled={data.celularVerificado || data.celular.length < 9}
+              disabled={data.celularVerificado || !phoneValid}
               className="h-11 px-4 rounded-xl shrink-0 font-bold text-xs"
             >
               {data.celularVerificado ? 'Listo' : 'Validar'}
             </Button>
           </div>
-          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            <ShieldCheck className="size-3.5 text-primary shrink-0" />
-            Número para recibir mensajes y llamadas directas de clientes.
-          </p>
+          {phoneHasError ? (
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-red-600">
+              <AlertCircle className="size-3.5 shrink-0" />
+              Debe tener 9 dígitos y empezar con 9 (ej. 987654321).
+            </p>
+          ) : (
+            <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <ShieldCheck className="size-3.5 text-primary shrink-0" />
+              Celular peruano (9 dígitos) para WhatsApp y llamadas de clientes.
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -108,12 +130,22 @@ export function StepContacto({ data, update }: StepProps) {
             type="email"
             placeholder="contacto@empresa.com"
             value={data.correo}
-            onChange={(e) => update({ correo: e.target.value })}
-            className="h-11 rounded-xl bg-card border-border focus:border-primary focus:ring-1 focus:ring-primary text-sm"
+            onChange={(e) => update({ correo: e.target.value.trim() })}
+            className={`h-11 rounded-xl bg-card text-sm ${emailHasError
+                ? 'border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500'
+                : 'border-border focus:border-primary focus:ring-1 focus:ring-primary'
+              }`}
           />
-          <p className="text-[11px] text-muted-foreground">
-            Para avisos de servicios, cotizaciones y comprobantes.
-          </p>
+          {emailHasError ? (
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-red-600">
+              <AlertCircle className="size-3.5 shrink-0" />
+              Ingresa un correo electrónico válido.
+            </p>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">
+              Para avisos de servicios, cotizaciones y comprobantes.
+            </p>
+          )}
         </div>
       </div>
 

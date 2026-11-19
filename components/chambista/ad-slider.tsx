@@ -42,6 +42,9 @@ export function AdSlider({
   const startTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current)
     timerRef.current = setInterval(() => {
+      // Skip background state updates & layout reflows when page or tab is hidden
+      if (typeof document !== "undefined" && document.hidden) return
+      if (!trackRef.current || trackRef.current.offsetParent === null) return
       setActive((prev) => (prev + 1) % promoAds.length)
     }, 5500)
   }
@@ -88,18 +91,17 @@ export function AdSlider({
           >
             {/* Gradient background con paleta oficial Chambista */}
             <div
-              className={`absolute inset-0 ${
-                ad.tone === "empresas"
+              className={`absolute inset-0 ${ad.tone === "empresas"
                   ? "bg-gradient-to-br from-[#0e1b5b] via-[#162044] to-[#0e1b5b]"
                   : ad.tone === "primary"
-                  ? "bg-gradient-to-br from-[#ff8a00] via-[#ff6a00] to-[#e05d00]"
-                  : "bg-gradient-to-br from-[#22c7c9] via-[#00a8a0] to-[#0e1b5b]"
-              }`}
+                    ? "bg-gradient-to-br from-[#ff8a00] via-[#ff6a00] to-[#e05d00]"
+                    : "bg-gradient-to-br from-[#00DCE1] via-[#00B6CE] to-[#0088A8]"
+                }`}
             />
             {/* Decorative circles */}
             <div className="absolute -right-8 -top-8 size-40 rounded-full bg-white/10" />
             <div className="absolute -right-4 bottom-0 size-24 rounded-full bg-white/5" />
-            
+
             <div className="relative flex w-full flex-col justify-between gap-6 p-6 text-white">
               <div className="max-w-[75%]">
                 {ad.isEmpresaBanner && (
@@ -135,11 +137,10 @@ export function AdSlider({
             className="group flex items-center justify-center p-2 focus:outline-none"
           >
             <span
-              className={`block h-2 rounded-full transition-all duration-300 ${
-                i === active
+              className={`block h-2 rounded-full transition-all duration-300 ${i === active
                   ? "w-7 bg-primary shadow-xs"
                   : "w-2 bg-muted-foreground/30 group-hover:bg-muted-foreground/60"
-              }`}
+                }`}
             />
           </button>
         ))}

@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, Wrench, Sparkles, DollarSign, Clock } from 'lucide-react'
+import { Check, Wrench, Sparkles, AlertCircle } from 'lucide-react'
 import type { StepProps } from '../onboarding-wizard'
 import type { ModalidadPrecio } from '@/lib/onboarding-types'
 import { OFICIOS } from '@/lib/chambista-data'
@@ -8,6 +8,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import {
+  isValidDescription,
+  isValidExperienceYears,
+  isValidPrice,
+} from '@/lib/onboarding-validation'
 
 const MODALIDADES: { value: ModalidadPrecio; label: string; desc: string }[] = [
   { value: 'hora', label: 'Por hora', desc: 'Tarifa fija por cada hora de labor' },
@@ -153,85 +158,158 @@ export function StepOficios({ data, update }: StepProps) {
 
       {/* Descripción y Experiencia */}
       <div className="space-y-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="descripcion" className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Descripción profesional o resumen de servicios <span className="text-primary">*</span>
-            </Label>
-            <span className="text-[11px] text-muted-foreground">{data.descripcion.length} caracteres</span>
-          </div>
-          <Textarea
-            id="descripcion"
-            rows={3}
-            placeholder="Describe tu experiencia, los equipos que utilizas, el tipo de clientes que atiendes y las garantías que ofreces..."
-            value={data.descripcion}
-            onChange={(e) => update({ descripcion: e.target.value })}
-            className="rounded-xl bg-card border-border focus:border-primary text-sm leading-relaxed"
-          />
-        </div>
+        {(() => {
+          const descLen = data.descripcion.trim().length
+          const descValid = isValidDescription(data.descripcion)
+          const descError = descLen > 0 && !descValid
+          const expError = data.aniosExperiencia.length > 0 && !isValidExperienceYears(data.aniosExperiencia)
+          const priceError = data.precioReferencial.length > 0 && !isValidPrice(data.precioReferencial)
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="anios" className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Años de Experiencia en el rubro
-            </Label>
-            <Input
-              id="anios"
-              inputMode="numeric"
-              placeholder="Ej. 8 años"
-              value={data.aniosExperiencia}
-              onChange={(e) => update({ aniosExperiencia: e.target.value })}
-              className="h-11 rounded-xl bg-card border-border focus:border-primary text-sm font-medium"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="precio" className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Tarifa Referencial Inicial (S/.) <span className="text-primary">*</span>
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
-                S/.
-              </span>
-              <Input
-                id="precio"
-                inputMode="decimal"
-                placeholder="Ej. 50"
-                value={data.precioReferencial}
-                onChange={(e) => update({ precioReferencial: e.target.value.replace(/[^\d.]/g, '') })}
-                className="h-11 rounded-xl bg-card border-border pl-10 focus:border-primary font-mono text-sm font-bold"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Modalidad de precio */}
-        <div className="space-y-2 pt-1">
-          <Label className="text-xs font-bold uppercase tracking-wider text-foreground">
-            Modalidad de cobro de la tarifa
-          </Label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {MODALIDADES.map((m) => {
-              const active = data.modalidadPrecio === m.value
-              return (
-                <button
-                  key={m.value}
-                  type="button"
-                  onClick={() => update({ modalidadPrecio: m.value })}
+          return (
+            <>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="descripcion" className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    Descripción profesional o resumen de servicios <span className="text-primary">*</span>
+                  </Label>
+                  <span
+                    className={`text-[11px] font-semibold shrink-0 ${descValid ? 'text-emerald-600' : descError ? 'text-red-600' : 'text-muted-foreground'
+                      }`}
+                  >
+                    {descLen}/500 (mín. 20)
+                  </span>
+                </div>
+                <Textarea
+                  id="descripcion"
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Describe tu experiencia, los equipos que utilizas, el tipo de clientes que atiendes y las garantías que ofreces..."
+                  value={data.descripcion}
+                  onChange={(e) => update({ descripcion: e.target.value })}
                   className={cn(
-                    'flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all',
-                    active
-                      ? 'border-primary bg-primary text-primary-foreground font-bold shadow-xs'
-                      : 'border-border bg-card text-foreground hover:border-primary/40 text-xs font-medium'
+                    'rounded-xl bg-card text-sm leading-relaxed',
+                    descError
+                      ? 'border-red-500 focus:border-red-500'
+                      : 'border-border focus:border-primary'
                   )}
-                >
-                  <span className="text-xs font-bold">{m.label}</span>
-                </button>
-              )
-            })}
-          </div>
+                />
+                {descError && (
+                  <p className="flex items-center gap-1 text-[11px] font-semibold text-red-600">
+                    <AlertCircle className="size-3.5 shrink-0" />
+                    Escribe al menos 20 caracteres con una descripción real (no solo números).
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="anios" className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    Años de Experiencia (0 a 60)
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="anios"
+                      inputMode="numeric"
+                      maxLength={2}
+                      placeholder="Ej. 5"
+                      value={data.aniosExperiencia}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 2)
+                        if (digits === '') {
+                          update({ aniosExperiencia: '' })
+                          return
+                        }
+                        const clamped = Math.min(60, Number(digits))
+                        update({ aniosExperiencia: String(clamped) })
+                      }}
+                      className={cn(
+                        'h-11 rounded-xl bg-card pr-14 text-sm font-bold font-mono',
+                        expError
+                          ? 'border-red-500 focus:border-red-500'
+                          : 'border-border focus:border-primary'
+                      )}
+                    />
+                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
+                      años
+                    </span>
+                  </div>
+                  {expError && (
+                    <p className="text-[11px] font-semibold text-red-600">
+                      Ingresa un número entre 0 y 60 años.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="precio" className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    Tarifa Referencial Inicial (S/.) <span className="text-primary">*</span>
+                  </Label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+                      S/.
+                    </span>
+                    <Input
+                      id="precio"
+                      inputMode="decimal"
+                      maxLength={6}
+                      placeholder="Ej. 50"
+                      value={data.precioReferencial}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^\d.]/g, '')
+                        const parts = raw.split('.')
+                        const cleaned =
+                          parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw
+                        update({ precioReferencial: cleaned.slice(0, 6) })
+                      }}
+                      className={cn(
+                        'h-11 rounded-xl bg-card pl-10 font-mono text-sm font-bold',
+                        priceError
+                          ? 'border-red-500 focus:border-red-500'
+                          : 'border-border focus:border-primary'
+                      )}
+                    />
+                  </div>
+                  {priceError ? (
+                    <p className="flex items-center gap-1 text-[11px] font-semibold text-red-600">
+                      <AlertCircle className="size-3.5 shrink-0" />
+                      Tarifa válida entre S/ 10 y S/ 5,000.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">Rango permitido: S/ 10 a S/ 5,000.</p>
+                  )}
+                </div>
+              </div>
+            </>
+      )
+        })()}
+
+      {/* Modalidad de precio */}
+      <div className="space-y-2 pt-1">
+        <Label className="text-xs font-bold uppercase tracking-wider text-foreground">
+          Modalidad de cobro de la tarifa
+        </Label>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {MODALIDADES.map((m) => {
+            const active = data.modalidadPrecio === m.value
+            return (
+              <button
+                key={m.value}
+                type="button"
+                onClick={() => update({ modalidadPrecio: m.value })}
+                className={cn(
+                  'flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all',
+                  active
+                    ? 'border-primary bg-primary text-primary-foreground font-bold shadow-xs'
+                    : 'border-border bg-card text-foreground hover:border-primary/40 text-xs font-medium'
+                )}
+              >
+                <span className="text-xs font-bold">{m.label}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
     </div>
+    </div >
   )
 }
