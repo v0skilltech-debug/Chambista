@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Home, MapPin, Star } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Home, MapPin, Star, AlertCircle } from 'lucide-react'
 import { ChambistaLogo } from '@/components/chambista-logo'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,6 +34,7 @@ export function OnboardingClienteWizard() {
   const [loading, setLoading] = useState(false)
   const [showPass, setShowPass] = useState(false)
   const [emailError, setEmailError] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
   const [data, setData] = useState<ClienteData>({
     nombre: '',
     email: '',
@@ -45,6 +47,7 @@ export function OnboardingClienteWizard() {
   })
 
   function update(patch: Partial<ClienteData>) {
+    setFormError(null)
     setData((prev) => {
       const updated = { ...prev, ...patch };
       if (patch.ciudad !== undefined) {
@@ -76,7 +79,7 @@ export function OnboardingClienteWizard() {
     return score;
   };
 
-  const isPasswordSecure = getPasswordStrength() === 4;
+  const isPasswordSecure = data.password.length >= 6;
 
   function isValid(): boolean {
     switch (step) {
@@ -106,7 +109,7 @@ export function OnboardingClienteWizard() {
       if (!res.ok) {
         const d = await res.json()
         const msg = typeof d.detail === 'string' ? d.detail : (Array.isArray(d.detail) ? d.detail[0].msg : 'Error al registrar')
-        alert(msg)
+        setFormError(msg)
         setLoading(false)
         return
       }
@@ -145,20 +148,21 @@ export function OnboardingClienteWizard() {
 
       router.push('/cliente')
     } catch {
-      alert('No se pudo conectar con el servidor.')
+      setFormError('No se pudo conectar con el servidor.')
     } finally {
       setLoading(false)
     }
   }
 
   async function next() {
+    setFormError(null)
     if (!isValid()) {
-      alert('Completa los campos obligatorios para continuar.')
+      setFormError('Completa los campos obligatorios para continuar.')
       return
     }
 
     if (emailError) {
-      alert('Por favor, corrige los errores en los campos antes de continuar.')
+      setFormError('Por favor, corrige los errores en los campos antes de continuar.')
       return
     }
 
@@ -169,7 +173,7 @@ export function OnboardingClienteWizard() {
         const check = await res.json()
         if (check.exists) {
           setEmailError('Este correo electrónico ya está registrado.')
-          alert('El correo electrónico ya está en uso. Por favor ingresa uno diferente.')
+          setFormError('El correo electrónico ya está en uso. Por favor ingresa uno diferente.')
           setLoading(false)
           return
         }
@@ -197,45 +201,51 @@ export function OnboardingClienteWizard() {
   const progress = ((step + 1) / PASOS_CLIENTE.length) * 100
 
   return (
-    <div className="force-light min-h-dvh">
+    <div className="min-h-dvh bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-4">
+      <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3.5">
           <ChambistaLogo />
-          <span className="text-sm text-gray-500">Paso {step + 1} de {PASOS_CLIENTE.length}</span>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-foreground">
+              Paso {step + 1} de {PASOS_CLIENTE.length}
+            </span>
+          </div>
         </div>
         {/* Progress bar */}
-        <div className="h-1 bg-gray-100">
-          <div className="h-full bg-orange-500 transition-all duration-300" style={{ width: `${progress}%` }} />
+        <div className="h-1 bg-muted">
+          <div className="h-full bg-primary transition-all duration-300" style={{ width: `${progress}%` }} />
         </div>
       </header>
 
-      <main className="mx-auto max-w-lg px-4 py-8 pb-28">
+      <main className="mx-auto max-w-xl px-4 py-8 pb-28">
         {/* Step pills */}
-        <ol className="mb-8 flex gap-2">
+        <ol className="mb-6 flex flex-wrap gap-2">
           {PASOS_CLIENTE.map((p, i) => {
             const Icon = p.icon
             return (
               <li
                 key={p.id}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
                   i === step
-                    ? 'border-primary bg-primary text-primary-foreground'
+                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                     : i < step
-                      ? 'border-primary/30 bg-primary/10 text-primary'
+                      ? 'border-success/30 bg-success/10 text-success'
                       : 'border-border bg-card text-muted-foreground'
                 }`}
               >
-                {i < step ? <Check className="size-3" /> : <Icon className="size-3" />}
-                {p.titulo}
+                {i < step ? <Check className="size-3.5 stroke-[3]" /> : <Icon className="size-3.5" />}
+                <span>{p.titulo}</span>
               </li>
             )
           })}
         </ol>
 
-        <h1 className="mb-6 font-heading text-2xl font-bold text-foreground">
-          {PASOS_CLIENTE[step].titulo}
-        </h1>
+        <div className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm">
+          <h1 className="mb-5 font-sans text-2xl font-extrabold tracking-tight text-foreground">
+            {PASOS_CLIENTE[step].titulo}
+          </h1>
 
         {/* ─── Step 0: Account ─── */}
         {step === 0 && (
@@ -285,49 +295,48 @@ export function OnboardingClienteWizard() {
                   placeholder="Ej. Chambista2026!"
                   value={data.password}
                   onChange={(e) => update({ password: e.target.value })}
+                  className="pr-12"
                 />
                 <button
                   type="button"
+                  aria-label={showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   onClick={() => setShowPass((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  {showPass ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
                 </button>
               </div>
 
               {/* Password Requirements and Strength Bar */}
-              <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-4 border border-slate-100">
-                <p className="text-xs font-semibold text-slate-700">Fuerza de la contraseña:</p>
-                <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+              <div className="mt-3 space-y-2 rounded-2xl bg-muted/40 p-4 border border-border/70">
+                <p className="text-xs font-semibold text-foreground">Fuerza de la contraseña:</p>
+                <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
                       getPasswordStrength() === 0 ? 'w-0' :
                       getPasswordStrength() === 1 ? 'w-1/4 bg-red-500' :
                       getPasswordStrength() === 2 ? 'w-2/4 bg-orange-500' :
-                      getPasswordStrength() === 3 ? 'w-3/4 bg-yellow-500' :
-                      'w-full bg-green-500'
+                      getPasswordStrength() === 3 ? 'w-3/4 bg-amber-500' :
+                      'w-full bg-success'
                     }`}
                   />
                 </div>
-                <p className="text-[10px] text-slate-500 font-medium">
+                <p className="text-[11px] text-muted-foreground font-medium">
                   {getPasswordStrength() === 0 && 'Ingresa una contraseña'}
                   {getPasswordStrength() === 1 && 'Contraseña muy débil'}
                   {getPasswordStrength() === 2 && 'Contraseña débil'}
                   {getPasswordStrength() === 3 && 'Contraseña media'}
                   {getPasswordStrength() === 4 && 'Contraseña fuerte y segura'}
                 </p>
-                <ul className="text-xs space-y-1 text-slate-600 mt-2 font-medium">
-                  <li className={`flex items-center gap-1.5 ${data.password.length >= 8 ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> Mínimo 8 caracteres
+                <ul className="text-xs space-y-1 text-muted-foreground mt-2 font-medium">
+                  <li className={`flex items-center gap-1.5 ${data.password.length >= 6 ? 'text-success' : 'text-destructive'}`}>
+                    <span className="size-1.5 rounded-full bg-current" /> Mínimo 6 caracteres
                   </li>
-                  <li className={`flex items-center gap-1.5 ${/[A-Z]/.test(data.password) ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> Al menos una letra mayúscula
+                  <li className={`flex items-center gap-1.5 ${data.password.length >= 8 ? 'text-success' : 'text-muted-foreground'}`}>
+                    <span className="size-1.5 rounded-full bg-current" /> 8+ caracteres (Recomendado)
                   </li>
-                  <li className={`flex items-center gap-1.5 ${/[a-z]/.test(data.password) ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> Al menos una letra minúscula
-                  </li>
-                  <li className={`flex items-center gap-1.5 ${/[0-9]/.test(data.password) ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> Al menos un número
+                  <li className={`flex items-center gap-1.5 ${(/[A-Z]/.test(data.password) && /[0-9]/.test(data.password)) ? 'text-success' : 'text-muted-foreground'}`}>
+                    <span className="size-1.5 rounded-full bg-current" /> Letras y números (Recomendado)
                   </li>
                 </ul>
               </div>
@@ -348,7 +357,7 @@ export function OnboardingClienteWizard() {
                 id="cl-dept"
                 value={data.ciudad}
                 onChange={(e) => update({ ciudad: e.target.value })}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="flex h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-xs focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 required
               >
                 <option value="">Selecciona</option>
@@ -365,7 +374,7 @@ export function OnboardingClienteWizard() {
                 value={data.provincia}
                 onChange={(e) => update({ provincia: e.target.value })}
                 disabled={!data.ciudad}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                className="flex h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-xs focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
                 required
               >
                 <option value="">Selecciona</option>
@@ -382,7 +391,7 @@ export function OnboardingClienteWizard() {
                 value={data.distrito}
                 onChange={(e) => update({ distrito: e.target.value })}
                 disabled={!data.provincia}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                className="flex h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-xs focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
                 required
               >
                 <option value="">Selecciona</option>
@@ -418,8 +427,9 @@ export function OnboardingClienteWizard() {
                   <button
                     key={cat.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleServicio(cat.id)}
-                    className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left transition-all ${
+                    className={`flex min-h-[56px] items-center gap-3 rounded-xl border-2 p-3 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       active
                         ? 'border-primary bg-primary/10'
                         : 'border-border bg-card hover:border-primary/40'
@@ -439,16 +449,26 @@ export function OnboardingClienteWizard() {
             </div>
           </div>
         )}
+        {formError && (
+          <div
+            role="alert"
+            className="mt-6 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs sm:text-sm font-semibold text-destructive"
+          >
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
+        </div>
       </main>
 
       {/* Bottom nav */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-4 px-4 py-3">
-          <Button variant="ghost" onClick={back} className="gap-2">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-4 px-4 py-3">
+          <Button type="button" variant="ghost" onClick={back} className="min-h-[44px] gap-2">
             <ArrowLeft className="size-4" />
             {step === 0 ? 'Salir' : 'Atrás'}
           </Button>
-          <Button onClick={next} disabled={loading} className="gap-2">
+          <Button type="button" onClick={next} disabled={loading} className="min-h-[44px] gap-2">
             {loading
               ? 'Creando cuenta...'
               : step === PASOS_CLIENTE.length - 1

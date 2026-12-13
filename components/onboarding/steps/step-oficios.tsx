@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { Check, Wrench, Sparkles, AlertCircle } from 'lucide-react'
 import type { StepProps } from '../onboarding-wizard'
 import type { ModalidadPrecio } from '@/lib/onboarding-types'
@@ -22,12 +23,15 @@ const MODALIDADES: { value: ModalidadPrecio; label: string; desc: string }[] = [
 ]
 
 export function StepOficios({ data, update }: StepProps) {
+  const [maxOficiosMsg, setMaxOficiosMsg] = useState<string | null>(null)
+
   function toggleOficio(id: string) {
     const selected = data.oficios.includes(id)
     if (!selected && data.oficios.length >= 3) {
-      alert('Puedes seleccionar un máximo de 3 oficios principales.')
+      setMaxOficiosMsg('Puedes seleccionar un máximo de 3 oficios principales.')
       return
     }
+    setMaxOficiosMsg(null)
     const oficios = selected
       ? data.oficios.filter((o) => o !== id)
       : [...data.oficios, id]
@@ -86,9 +90,10 @@ export function StepOficios({ data, update }: StepProps) {
               <button
                 key={oficio.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => toggleOficio(oficio.id)}
                 className={cn(
-                  'relative flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 sm:p-4 text-center transition-all duration-150',
+                  'relative flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 sm:p-4 text-center transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                   active
                     ? 'border-primary bg-primary/10 shadow-sm ring-1 ring-primary/30'
                     : 'border-border bg-card hover:border-primary/40 hover:bg-muted/40 shadow-xs'
@@ -114,6 +119,12 @@ export function StepOficios({ data, update }: StepProps) {
             )
           })}
         </div>
+        {maxOficiosMsg && (
+          <div role="alert" className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <AlertCircle className="size-4 shrink-0 text-amber-600" aria-hidden="true" />
+            <span>{maxOficiosMsg}</span>
+          </div>
+        )}
       </div>
 
       {/* Especialidades por oficio seleccionado */}
@@ -295,9 +306,10 @@ export function StepOficios({ data, update }: StepProps) {
               <button
                 key={m.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => update({ modalidadPrecio: m.value })}
                 className={cn(
-                  'flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all',
+                  'flex min-h-[44px] flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                   active
                     ? 'border-primary bg-primary text-primary-foreground font-bold shadow-xs'
                     : 'border-border bg-card text-foreground hover:border-primary/40 text-xs font-medium'

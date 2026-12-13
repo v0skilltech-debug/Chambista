@@ -1,33 +1,64 @@
 "use client"
 
-import React from "react"
-import { Building2, Star, MapPin, MessageCircle, Phone, ArrowUpRight, ShieldCheck, Zap, Wrench, Key, Sparkles, Paintbrush, Hammer } from "lucide-react"
+import React, { useState } from "react"
+import {
+  Star,
+  MapPin,
+  MessageCircle,
+  Phone,
+  ArrowUpRight,
+  Globe,
+  Navigation,
+} from "lucide-react"
 import type { EmpresaData } from "@/lib/empresas-data"
-import { Badge } from "@/components/ui/badge"
+import { getInitials, isRealAssetUrl } from "@/lib/provider-ui"
 
-function getCategoryIcon(categoryId?: string) {
+function getCategoryPalette(categoryId?: string): {
+  tile: string
+  pill: string
+} {
   switch (categoryId) {
-    case "electricidad":
-      return Zap
     case "gasfiteria":
-      return Wrench
+      return {
+        tile: "bg-sky-600 text-white",
+        pill: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
+      }
+    case "electricidad":
+      return {
+        tile: "bg-amber-600 text-white",
+        pill: "bg-amber-500/12 text-amber-800 dark:text-amber-300",
+      }
     case "cerrajeria":
-      return Key
+      return {
+        tile: "bg-orange-600 text-white",
+        pill: "bg-orange-500/12 text-orange-700 dark:text-orange-300",
+      }
     case "limpieza":
-      return Sparkles
-    case "pintura":
-      return Paintbrush
+      return {
+        tile: "bg-emerald-700 text-white",
+        pill: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+      }
     case "carpinteria":
-      return Hammer
+      return {
+        tile: "bg-violet-700 text-white",
+        pill: "bg-violet-500/12 text-violet-700 dark:text-violet-300",
+      }
+    case "pintura":
+      return {
+        tile: "bg-rose-600 text-white",
+        pill: "bg-rose-500/12 text-rose-700 dark:text-rose-300",
+      }
+    case "refrigeracion":
+      return {
+        tile: "bg-teal-700 text-white",
+        pill: "bg-teal-500/12 text-teal-700 dark:text-teal-300",
+      }
     default:
-      return Building2
+      return {
+        tile: "bg-[#1c2541] text-white",
+        pill: "bg-secondary text-secondary-foreground",
+      }
   }
-}
-
-const isRealImage = (url?: string | null) => {
-  if (!url) return false
-  if (url.startsWith("/")) return true
-  return /\.(png|jpe?g|webp|svg|gif)($|\?)/i.test(url)
 }
 
 export const EmpresaCard = React.memo(function EmpresaCard({
@@ -39,16 +70,21 @@ export const EmpresaCard = React.memo(function EmpresaCard({
   onSelect: (empresa: EmpresaData) => void
   compact?: boolean
 }) {
-  const CategoryIcon = getCategoryIcon(empresa.categoryId)
-  const ratingVal = typeof empresa.rating === "number" ? empresa.rating.toFixed(1) : "4.8"
+  const [logoError, setLogoError] = useState(false)
+  const palette = getCategoryPalette(empresa.categoryId)
+  const ratingNum = typeof empresa.rating === "number" ? empresa.rating : 4.8
+  const ratingVal = ratingNum.toFixed(1)
   const reviewsCount = empresa.reviewsCount || empresa.reviews || 12
+  const showLogo = isRealAssetUrl(empresa.logo) && !logoError
+  const hasOwnWebsite = Boolean(empresa.link && !empresa.link.includes("google.com/maps"))
+  const initials = getInitials(empresa.nombre)
 
   const handleWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation()
     const text = encodeURIComponent(
-      `Hola ${empresa.nombre}, vi su carta de presentación en Chambista y deseo consultar por su servicio de ${empresa.servicio}.`
+      `Hola ${empresa.nombre}, vi su ficha en Chambista y deseo consultar por su servicio de ${empresa.servicio}.`
     )
-    window.open(`https://wa.me/${empresa.telefonoClean}?text=${text}`, "_blank")
+    window.open(`https://wa.me/${empresa.telefonoClean}?text=${text}`, "_blank", "noopener,noreferrer")
   }
 
   const handleCall = (e: React.MouseEvent) => {
@@ -58,115 +94,130 @@ export const EmpresaCard = React.memo(function EmpresaCard({
 
   return (
     <article
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(empresa)}
-      className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md hover:shadow-primary/5 cursor-pointer overflow-hidden"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          onSelect(empresa)
+        }
+      }}
+      className={`group flex h-full w-full min-w-0 overflow-hidden flex-col justify-between rounded-2xl border border-border bg-card shadow-xs transition-all duration-150 hover:border-foreground/30 hover:shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+        compact ? "p-4" : "p-4 sm:p-5"
+      }`}
     >
-      {/* Top accent line celeste del logotipo Chambista */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
-
-      <div className="flex flex-col gap-3">
-        {/* Header: Avatar / Monogram + Info */}
-        <div className="flex items-start gap-3">
-          <div className="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white font-extrabold text-lg shadow-xs border border-primary/20 overflow-hidden">
-            {isRealImage(empresa.logo) ? (
-              <img
-                src={empresa.logo!}
-                alt={empresa.nombre}
-                width={48}
-                height={48}
-                loading="lazy"
-                decoding="async"
-                className="size-full object-cover"
-                onError={(e) => {
-                  e.currentTarget.style.display = "none"
-                }}
-              />
-            ) : null}
-            <span className="flex items-center justify-center">
-              <CategoryIcon className="size-6 text-white" />
-            </span>
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary text-[10px] font-bold px-2 py-0.5 inline-flex items-center gap-1">
-                <Building2 className="size-3 text-primary shrink-0" />
-                <span>Empresa Registrada</span>
-              </Badge>
-              {empresa.categoryName && (
-                <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-md">
-                  {empresa.categoryName}
-                </span>
+      {/* Top business header */}
+      <div className="min-w-0 space-y-3">
+        <div className="flex items-start justify-between gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div
+              className={`flex size-12 shrink-0 items-center justify-center rounded-xl font-sans text-sm font-extrabold tracking-tight overflow-hidden ${
+                showLogo ? "bg-white border border-border" : palette.tile
+              }`}
+            >
+              {showLogo ? (
+                <img
+                  src={empresa.logo!}
+                  alt={empresa.nombre}
+                  width={48}
+                  height={48}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full object-cover"
+                  onError={() => setLogoError(true)}
+                />
+              ) : (
+                <span>{initials}</span>
               )}
             </div>
 
-            <h3 className="font-sans text-sm sm:text-base font-extrabold text-foreground group-hover:text-primary transition-colors leading-snug mt-1 break-words line-clamp-1">
-              {empresa.nombre}
-            </h3>
+            <div className="min-w-0 flex-1">
+              {empresa.categoryName && (
+                <span className={`inline-block max-w-full truncate rounded-md px-2 py-0.5 text-[10px] font-bold ${palette.pill}`}>
+                  {empresa.categoryName}
+                </span>
+              )}
+              <h3 className="mt-1 break-words font-sans text-[15px] font-extrabold text-foreground group-hover:text-primary transition-colors leading-snug line-clamp-2">
+                {empresa.nombre}
+              </h3>
+            </div>
+          </div>
 
-            <p className="text-xs text-muted-foreground font-medium line-clamp-1 mt-0.5">
-              {empresa.servicio}
+          <div className="shrink-0 text-right">
+            <div className="inline-flex items-center gap-1 text-xs font-extrabold text-foreground">
+              <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+              <span>{ratingVal}</span>
+            </div>
+            <p className="text-[10px] text-muted-foreground tabular-nums">
+              {reviewsCount} res.
             </p>
           </div>
         </div>
 
-        {/* Details & Badges */}
-        <div className="space-y-1.5 text-xs text-muted-foreground border-t border-border/60 pt-2.5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1 text-amber-500 font-bold">
-              <Star className="size-3.5 fill-amber-400 text-amber-400" />
-              <span>{ratingVal}</span>
-              <span className="text-muted-foreground text-[11px] font-normal">
-                ({reviewsCount} reseñas)
-              </span>
-            </div>
+        <p className="break-words text-xs font-medium text-foreground/85 line-clamp-2 leading-relaxed">
+          {empresa.servicio}
+        </p>
 
-            <div className="flex items-center gap-1 text-emerald-600 font-semibold text-[11px]">
-              <ShieldCheck className="size-3.5" />
-              <span>Atención Directa</span>
-            </div>
-          </div>
+        <div className="flex items-start justify-between gap-2 rounded-lg bg-muted/65 px-2.5 py-2 text-[11px] text-muted-foreground min-w-0">
+          <span className="flex min-w-0 flex-1 items-start gap-1.5">
+            <MapPin className="size-3.5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="break-words line-clamp-2 font-medium text-foreground/85">
+              {empresa.ubicacion || "Arequipa, Perú"}
+            </span>
+          </span>
 
-          <div className="flex items-center gap-1 text-muted-foreground text-[11px]">
-            <MapPin className="size-3.5 text-primary shrink-0" />
-            <span className="truncate">{empresa.ubicacion || "Arequipa, Perú"}</span>
-          </div>
+          {empresa.link && (
+            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-foreground/75">
+              {hasOwnWebsite ? (
+                <>
+                  <Globe className="size-3 text-brand-cyan" aria-hidden="true" />
+                  <span>Web</span>
+                </>
+              ) : (
+                <>
+                  <Navigation className="size-3 text-primary" aria-hidden="true" />
+                  <span>Mapa</span>
+                </>
+              )}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="mt-4 pt-3 border-t border-border/60 flex flex-col gap-2">
+      {/* Bottom Actions */}
+      <div className={`border-t border-border/70 flex flex-col gap-2 ${compact ? "mt-3.5 pt-3" : "mt-4 pt-3.5"}`}>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={handleWhatsApp}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98]"
+            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#15803d] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#166534] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803d]"
           >
-            <MessageCircle className="size-3.5 fill-current" />
+            <MessageCircle className="size-3.5" aria-hidden="true" />
             <span>WhatsApp</span>
           </button>
 
           <button
             type="button"
             onClick={handleCall}
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-muted/60 px-3 py-2 text-xs font-bold text-foreground transition hover:bg-muted active:scale-[0.98]"
+            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-bold text-secondary-foreground transition hover:bg-muted active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <Phone className="size-3.5 text-primary" />
+            <Phone className="size-3.5 text-primary" aria-hidden="true" />
             <span>Llamar</span>
           </button>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <span className="text-[11px] font-semibold text-muted-foreground">
-            Carta de presentación
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:underline">
-            <span>Ver Ficha</span>
-            <ArrowUpRight className="size-3.5 shrink-0" />
-          </span>
-        </div>
+        {!compact && (
+          <div className="flex items-center justify-between pt-0.5 text-[11px]">
+            <span className="text-muted-foreground font-medium">
+              Contacto directo sin registro
+            </span>
+            <span className="inline-flex items-center gap-0.5 font-bold text-foreground group-hover:text-primary">
+              Ficha <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+            </span>
+          </div>
+        )}
       </div>
     </article>
   )
 })
-

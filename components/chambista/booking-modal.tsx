@@ -59,8 +59,16 @@ export function BookingModal({
   }, [])
 
   const todayStr = datePresets[0].value
+  const tomorrowStr = datePresets[1].value
 
-  const [fecha, setFecha] = useState(todayStr)
+  const currentTimeStr = useMemo(() => {
+    const now = new Date()
+    return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+  }, [])
+
+  const allTodaySlotsPassed = TIME_SLOTS.every((slot) => slot <= currentTimeStr)
+
+  const [fecha, setFecha] = useState(allTodaySlotsPassed ? tomorrowStr : todayStr)
   const [hora, setHora] = useState("")
   const [urgencia, setUrgencia] = useState<"normal" | "urgente">("normal")
   const [direccion, setDireccion] = useState("")
@@ -69,33 +77,46 @@ export function BookingModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState(false)
 
-  const currentTimeStr = useMemo(() => {
-    const now = new Date()
-    return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
-  }, [])
-
   // Prefill client address from profile
   useEffect(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    if (!token) return
     const fetchProfile = async () => {
       try {
         const meRes = await apiClient.get("/auth/me")
         const user = meRes.data
         if (user) {
-          const profileRes = await apiClient.get("/clientes/perfil")
-          const profile = profileRes.data
-          if (profile) {
-            const fullAddress = [profile.zona, profile.distrito, profile.provincia]
-              .filter(Boolean)
-              .join(", ")
-            setDireccion(fullAddress || user.distrito_principal || "")
+          try {
+            const profileRes = await apiClient.get("/clientes/perfil")
+            const profile = profileRes.data
+            if (profile) {
+              const fullAddress = [profile.zona, profile.distrito, profile.provincia]
+                .filter(Boolean)
+                .join(", ")
+              setDireccion(fullAddress || user.distrito_principal || "")
+              return
+            }
+          } catch {
+            // El cliente puede no tener perfil extendido todavía (404 esperado)
+          }
+          if (user.distrito_principal) {
+            setDireccion(user.distrito_principal)
           }
         }
-      } catch (err) {
-        console.error("Error prefilling client address:", err)
+      } catch {
+        // Silencioso: el usuario puede llenar la dirección manualmente
       }
     }
     fetchProfile()
   }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [onClose])
 
   const isPastSlot = (slot: string) => fecha === todayStr && slot <= currentTimeStr
 
@@ -223,6 +244,9 @@ export function BookingModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Solicitar servicio a ${provider.name}`}
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-0 sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -263,14 +287,15 @@ export function BookingModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Cerrar"
-                className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground transition"
+                className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             </div>
 
             {/* Scrollable Body */}
             <form
+              noValidate
               onSubmit={handleSubmit}
               className="flex-1 overflow-y-auto px-5 py-4 space-y-4 [scrollbar-width:thin]"
             >
@@ -327,13 +352,14 @@ export function BookingModal({
                       setUrgencia("urgente")
                       setFecha(todayStr)
                     }}
-                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
                       urgencia === "urgente"
                         ? "border-primary bg-primary/12 text-primary shadow-xs"
                         : "border-border bg-card text-muted-foreground hover:border-primary/40"
                     }`}
                   >
-                    ⚡ Atención urgente
+                    <Zap className="size-3.5 text-primary" aria-hidden="true" />
+                    <span>Atención urgente</span>
                   </button>
                 </div>
               </div>
@@ -470,8 +496,8 @@ export function BookingModal({
 
               {/* Inline Error */}
               {errorMsg && (
-                <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-700">
-                  <AlertCircle className="size-4 shrink-0 text-red-600" />
+                <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-700 dark:text-red-300">
+                  <AlertCircle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
                   <span>{errorMsg}</span>
                 </div>
               )}
@@ -482,14 +508,14 @@ export function BookingModal({
                   type="button"
                   onClick={onClose}
                   disabled={loading}
-                  className="flex-1 rounded-xl border border-border bg-card py-2.5 text-sm font-bold text-foreground transition hover:bg-muted active:scale-[0.98] disabled:opacity-50"
+                  className="min-h-[44px] flex-1 rounded-xl border border-border bg-card py-2.5 text-sm font-bold text-foreground transition hover:bg-muted active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-[1.3] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF9E00] to-[#FF6B00] py-2.5 text-sm font-extrabold text-white shadow-md shadow-[#FF7A00]/25 transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
+                  className="min-h-[44px] flex-[1.3] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF9E00] to-[#FF6B00] py-2.5 text-sm font-extrabold text-white shadow-md shadow-[#FF7A00]/25 transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {loading ? (
                     <>

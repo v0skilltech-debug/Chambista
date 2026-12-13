@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, ShieldCheck, CheckCircle2, Sparkles, X, Briefcase, AlertCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, CheckCircle2, X, Briefcase, AlertCircle } from 'lucide-react'
 import { ChambistaLogo } from '@/components/chambista-logo'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -34,12 +35,14 @@ function StepCuenta({
   rol, setRol,
   loading, onSubmit,
   emailError, setEmailError,
+  accountError,
 }: {
   email: string; setEmail: (v: string) => void
   password: string; setPassword: (v: string) => void
   rol: string; setRol: (v: string) => void
   loading: boolean; onSubmit: () => void
   emailError: string; setEmailError: (v: string) => void
+  accountError?: string | null
 }) {
   const [showPass, setShowPass] = useState(false)
 
@@ -52,7 +55,7 @@ function StepCuenta({
     return score;
   };
 
-  const isPasswordSecure = getPasswordStrength() === 4;
+  const isPasswordSecure = password.length >= 6;
 
   return (
     <div className="space-y-6 max-w-lg mx-auto bg-card p-6 sm:p-8 rounded-3xl border border-border shadow-md">
@@ -71,8 +74,9 @@ function StepCuenta({
             <button
               key={t.value}
               type="button"
+              aria-pressed={rol === t.value}
               onClick={() => setRol(t.value)}
-              className={`rounded-xl border-2 py-2.5 text-xs font-bold transition-all ${rol === t.value
+              className={`min-h-[44px] rounded-xl border-2 py-2.5 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${rol === t.value
                   ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                   : 'border-border bg-card text-foreground hover:border-primary/40'
                 }`}
@@ -116,25 +120,32 @@ function StepCuenta({
           <Input
             id="oc-pass"
             type={showPass ? 'text' : 'password'}
-            placeholder="Mínimo 8 caracteres"
+            placeholder="Mínimo 6 caracteres"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-11 rounded-xl bg-card border-border text-sm pr-10"
+            className="h-11 rounded-xl bg-card border-border text-sm pr-12"
           />
           <button
             type="button"
+            aria-label={showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             onClick={() => setShowPass((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            {showPass ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
           </button>
         </div>
 
         <div className="mt-3 space-y-2 rounded-xl bg-muted/40 p-3.5 border border-border/60">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-foreground">Nivel de seguridad:</span>
-            <span className="font-bold text-primary">
-              {getPasswordStrength() === 4 ? 'Excelente' : 'Requerido'}
+            <span className={`font-bold ${password.length < 6 ? 'text-muted-foreground' : 'text-primary'}`}>
+              {password.length < 6
+                ? 'Mínimo 6 caracteres'
+                : getPasswordStrength() === 4
+                  ? 'Excelente'
+                  : getPasswordStrength() >= 2
+                    ? 'Buena'
+                    : 'Válida'}
             </span>
           </div>
           <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
@@ -147,10 +158,29 @@ function StepCuenta({
                 }`}
             />
           </div>
+          <ul className="text-xs space-y-1 text-muted-foreground pt-1 font-medium">
+            <li className={`flex items-center gap-1.5 ${password.length >= 6 ? 'text-emerald-600' : 'text-destructive'}`}>
+              <span className="size-1.5 rounded-full bg-current" /> Mínimo 6 caracteres
+            </li>
+            <li className={`flex items-center gap-1.5 ${password.length >= 8 ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+              <span className="size-1.5 rounded-full bg-current" /> 8+ caracteres (Recomendado)
+            </li>
+            <li className={`flex items-center gap-1.5 ${/[A-Z]/.test(password) && /[0-9]/.test(password) ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+              <span className="size-1.5 rounded-full bg-current" /> Letras y números (Recomendado)
+            </li>
+          </ul>
         </div>
       </div>
 
+      {accountError && (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive">
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          <span>{accountError}</span>
+        </div>
+      )}
+
       <Button
+        type="button"
         onClick={onSubmit}
         disabled={loading || !email || !password || !isPasswordSecure || !!emailError}
         className="w-full h-11 rounded-xl font-bold shadow-sm"
@@ -185,6 +215,7 @@ export function OnboardingWizard({
 
   // Pasos y formulario
   const [step, setStep] = useState(0)
+  const [maxReachedStep, setMaxReachedStep] = useState(0)
   const [data, setData] = useState<OnboardingData>(INITIAL_ONBOARDING)
   const [stepError, setStepError] = useState<string | null>(null)
   const [completed, setCompleted] = useState(false)
@@ -239,6 +270,7 @@ export function OnboardingWizard({
 
     async function handleCreateAccount() {
       if (!email || !password) return
+      setStepError(null)
       setRegistering(true)
       try {
         const fallbackName = email.split('@')[0]
@@ -250,7 +282,7 @@ export function OnboardingWizard({
         if (!res.ok) {
           const d = await res.json()
           const msg = typeof d.detail === 'string' ? d.detail : (Array.isArray(d.detail) ? d.detail[0].msg : 'Error al registrar')
-          alert(msg)
+          setStepError(msg)
           return
         }
         const lr = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/login`, {
@@ -274,7 +306,7 @@ export function OnboardingWizard({
         }
         setAccountDone(true)
       } catch {
-        alert('No se pudo conectar con el servidor.')
+        setStepError('No se pudo conectar con el servidor.')
       } finally {
         setRegistering(false)
       }
@@ -283,7 +315,7 @@ export function OnboardingWizard({
     async function finalizarPerfil() {
       const token = typeof window !== 'undefined' ? localStorage.getItem('chambista_token') : null
       if (!token) {
-        alert('Sesión no encontrada. Inicia sesión para guardar tus servicios.')
+        setStepError('Sesión no encontrada. Inicia sesión para guardar tus servicios.')
         return
       }
 
@@ -366,7 +398,9 @@ export function OnboardingWizard({
         }
         setStepError(null)
         if (step < PASOS.length - 1) {
-          setStep((s) => s + 1)
+          const nextIdx = step + 1
+          setStep(nextIdx)
+          setMaxReachedStep((prev) => Math.max(prev, nextIdx))
           window.scrollTo({ top: 0, behavior: 'smooth' })
         } else {
           finalizarPerfil()
@@ -476,11 +510,12 @@ export function OnboardingWizard({
         <div className={inApp ? "w-full" : "min-h-dvh bg-background"}>
           {/* Header del wizard (oculto si está inApp para no duplicar navbar) */}
           {!inApp && (
-            <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur-md">
+            <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur-md">
               <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3.5">
                 <ChambistaLogo />
                 <div className="flex items-center gap-2">
-                  <span className="text-xs sm:text-sm font-bold text-foreground">
+                  <ThemeToggle />
+                  <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-foreground">
                     {accountDone ? `Paso ${step + 1} de ${PASOS.length}` : 'Registro'}
                   </span>
                 </div>
@@ -503,6 +538,7 @@ export function OnboardingWizard({
                 onSubmit={handleCreateAccount}
                 emailError={emailError}
                 setEmailError={setEmailError}
+                accountError={stepError}
               />
             ) : (
               <div className="space-y-6">
@@ -541,19 +577,20 @@ export function OnboardingWizard({
                   <div className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
                     {PASOS.map((p, i) => {
                       const isCurrent = i === step
-                      const isPassed = i < step
-                      const isClickable = i <= step
+                      const isPassed = i < maxReachedStep && !isCurrent
+                      const isClickable = i <= maxReachedStep
                       return (
                         <button
                           key={p.id}
                           type="button"
                           disabled={!isClickable}
+                          aria-current={isCurrent ? 'step' : undefined}
                           onClick={() => isClickable && setStep(i)}
                           aria-label={`Ir al paso ${i + 1}: ${p.titulo}`}
-                          className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-all ${isCurrent
+                          className={`flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${isCurrent
                               ? 'bg-primary text-primary-foreground shadow-xs'
                               : isPassed
-                                ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 cursor-pointer'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer'
                                 : 'bg-muted text-muted-foreground/70 cursor-not-allowed opacity-60'
                             }`}
                         >
@@ -568,16 +605,17 @@ export function OnboardingWizard({
                   <div className="sm:hidden flex items-center justify-between gap-1 pt-1">
                     {PASOS.map((p, i) => {
                       const isCurrent = i === step
-                      const isPassed = i < step
-                      const isClickable = i <= step
+                      const isPassed = i < maxReachedStep && !isCurrent
+                      const isClickable = i <= maxReachedStep
                       return (
                         <button
                           key={p.id}
                           type="button"
                           disabled={!isClickable}
+                          aria-current={isCurrent ? 'step' : undefined}
                           onClick={() => isClickable && setStep(i)}
                           aria-label={`Paso ${i + 1}: ${p.titulo}`}
-                          className="flex-1 py-1 focus:outline-none"
+                          className="flex min-h-[36px] flex-1 items-center py-2 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           <span
                             className={`block h-1.5 rounded-full transition-all duration-300 ${isCurrent
@@ -601,9 +639,9 @@ export function OnboardingWizard({
                 {stepError && (
                   <div
                     role="alert"
-                    className="flex items-center gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs sm:text-sm font-semibold text-red-700 animate-in fade-in duration-150"
+                    className="flex items-center gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs sm:text-sm font-semibold text-red-700 dark:text-red-300 animate-in fade-in duration-150"
                   >
-                    <AlertCircle className="size-4 shrink-0 text-red-600" />
+                    <AlertCircle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
                     <span>{stepError}</span>
                   </div>
                 )}

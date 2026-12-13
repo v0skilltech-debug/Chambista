@@ -2,7 +2,6 @@
 
 import { User, Building2, Check, ShieldCheck, Briefcase, FileCheck } from 'lucide-react'
 import type { StepProps } from '../onboarding-wizard'
-import type { TipoCuenta } from '@/lib/onboarding-types'
 import { cn } from '@/lib/utils'
 
 export function StepTipoCuenta({ data, update }: StepProps) {

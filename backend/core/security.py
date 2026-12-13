@@ -1,56 +1,87 @@
-import os
+import hashlib
+import hmac
 import logging
-from datetime import datetime, timedelta
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from dotenv import load_dotenv
 from jose import jwt
 from passlib.context import CryptContext
-from dotenv import load_dotenv
 
-# Asegurar carga de variables
-load_dotenv(dotenv_path="../.env")
+# Carga determinista de .env desde backend/ o la raíz del proyecto
+_BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(_BASE_DIR / ".env")
+load_dotenv(_BASE_DIR.parent / ".env")
 
 logger = logging.getLogger(__name__)
 
-# Configuración de variables de entorno y fallback seguro
-SECRET_KEY = os.getenv("JWT_SECRET_KEY")
-if not SECRET_KEY:
-    logger.warning("JWT_SECRET_KEY no está configurada en las variables de entorno. Usando clave de desarrollo por defecto.")
-    SECRET_KEY = "supersecretkey_chambista_mvp_development"
-
-REFRESH_SECRET_KEY = os.getenv("JWT_REFRESH_SECRET_KEY")
-if not REFRESH_SECRET_KEY:
-    REFRESH_SECRET_KEY = SECRET_KEY + "_refresh"
-
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60  # Reducido de 1 semana a 60 minutos
-REFRESH_TOKEN_EXPIRE_DAYS = 7     # Duración del refresh token
+ACCESS_TOKEN_EXPIRE_MINUTES = 60
+REFRESH_TOKEN_EXPIRE_DAYS = 7
+
+
+def _load_jwt_secrets() -> tuple[str, str]:
+    is_prod = (
+        os.getenv("ENVIRONMENT", "").strip().lower() in ("production", "prod")
+        or bool(os.getenv("RENDER"))
+        or bool(os.getenv("RAILWAY_ENVIRONMENT"))
+    )
+
+    secret_key = (os.getenv("JWT_SECRET_KEY") or "").strip()
+    if len(secret_key) < 32:
+        if is_prod:
+            raise RuntimeError(
+                "JWT_SECRET_KEY debe configurarse con al menos 32 caracteres en producción."
+            )
+        logger.warning(
+            "JWT_SECRET_KEY no está configurada o es menor a 32 caracteres. "
+            "Generando clave efímera aleatoria para este proceso de desarrollo."
+        )
+        secret_key = secrets.token_urlsafe(48)
+
+    refresh_secret = (os.getenv("JWT_REFRESH_SECRET_KEY") or "").strip()
+    min_refresh_len = 32 if is_prod else 16
+    if len(refresh_secret) < min_refresh_len or refresh_secret == secret_key:
+        refresh_secret = hmac.new(
+            secret_key.encode("utf-8"),
+            b"chambista-refresh-key-v1",
+            hashlib.sha256,
+        ).hexdigest()
+
+    return secret_key, refresh_secret
+
+
+SECRET_KEY, REFRESH_SECRET_KEY = _load_jwt_secrets()
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
 
 def verify_password(plain_password, hashed_password):
     return pwd_context.verify(plain_password, hashed_password)
 
+
 def get_password_hash(password):
     return pwd_context.hash(password)
 
+
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(timezone.utc) + (
+        expires_delta if expires_delta else timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
     to_encode.update({"exp": expire, "type": "access"})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
 
 def create_refresh_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(timezone.utc) + (
+        expires_delta if expires_delta else timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    )
     to_encode.update({"exp": expire, "type": "refresh"})
-    encoded_jwt = jwt.encode(to_encode, REFRESH_SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    return jwt.encode(to_encode, REFRESH_SECRET_KEY, algorithm=ALGORITHM)
+
 
 def decode_access_token(token: str):
     try:
@@ -60,6 +91,7 @@ def decode_access_token(token: str):
         return payload
     except jwt.JWTError:
         return None
+
 
 def decode_refresh_token(token: str):
     try:

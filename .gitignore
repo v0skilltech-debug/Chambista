@@ -24,3 +24,10 @@ node_modules/
 *.db
 *.sqlite
 *.sqlite3
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# TypeScript build cache
+tsconfig.tsbuildinfo

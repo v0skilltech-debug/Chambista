@@ -1,6 +1,6 @@
 'use client'
 
-import { BadgeCheck, MapPin, Clock, Briefcase, Star, Building2, User, CheckCircle2, ShieldCheck } from 'lucide-react'
+import { MapPin, Clock, Building2, User, CheckCircle2, ShieldCheck } from 'lucide-react'
 import type { StepProps } from '../onboarding-wizard'
 import { OFICIOS } from '@/lib/chambista-data'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -57,7 +57,7 @@ export function StepResumen({ data }: StepProps) {
                     {isEmpresa ? 'Perfil Empresarial Activo' : 'Especialista Verificado'}
                   </span>
               </div>
-                <span className="rounded-full bg-white/90 border border-border/70 px-3 py-1 text-[11px] font-bold text-foreground shadow-xs">
+                <span className="rounded-full bg-card/95 border border-border/70 px-3 py-1 text-[11px] font-bold text-foreground shadow-xs">
                   Vista Previa
                 </span>
             </div>
@@ -65,7 +65,7 @@ export function StepResumen({ data }: StepProps) {
             <div className="px-6 pb-6">
                 <div className="-mt-11 relative z-10 flex flex-wrap items-end justify-between gap-4">
                   <div className="flex items-end gap-3">
-                        <Avatar className="size-20 bg-white border-4 border-white rounded-2xl shadow-lg overflow-hidden">
+                        <Avatar className="size-20 bg-card border-4 border-card rounded-2xl shadow-lg overflow-hidden">
                           <AvatarImage src={data.fotoPerfil || undefined} alt={nombre} className="size-full object-cover bg-white" />
                           <AvatarFallback className="bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white text-xl font-extrabold rounded-xl">
                             {iniciales || (isEmpresa ? <Building2 className="size-8" /> : <User className="size-8" />)}

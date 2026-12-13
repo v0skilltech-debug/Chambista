@@ -1,52 +1,72 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ArrowRight, Building2 } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
 
-const promoAds = [
+type PromoAd = {
+  id: string
+  kicker: string
+  title: string
+  subtitle: string
+  cta: string
+  variant: "electricistas" | "empresas" | "limpieza"
+  action: "empresas" | "buscar"
+  image?: string
+  imageAlt?: string
+}
+
+const promoAds: PromoAd[] = [
+  {
+    id: "ad-electricistas",
+    kicker: "Instalaciones y fallas",
+    title: "Electricistas y gasfiteros con verificación",
+    subtitle: "Atención en vivienda y comercio con diagnóstico claro antes de empezar.",
+    cta: "Buscar técnico",
+    variant: "electricistas",
+    action: "buscar",
+    image: "/ads/promo-electricistas.webp",
+    imageAlt: "Electricista certificado revisando tablero eléctrico",
+  },
   {
     id: "ad-empresas",
-    title: "Directorio de Empresas en Arequipa",
-    subtitle: "25 empresas registradas con atención directa y cartas de presentación",
-    cta: "Ver Empresas",
-    tone: "empresas",
-    isEmpresaBanner: true,
+    kicker: "Directorio Arequipa",
+    title: "25 empresas locales con trato directo",
+    subtitle: "Revisa calificaciones reales, ubicación y escribe por WhatsApp sin intermediarios.",
+    cta: "Abrir directorio",
+    variant: "empresas",
+    action: "empresas",
   },
   {
-    id: "ad1",
-    title: "Gasfiteros verificados cerca de ti",
-    subtitle: "Respuesta rápida para emergencias en el hogar",
-    cta: "Buscar ahora",
-    tone: "primary",
-  },
-  {
-    id: "ad2",
-    title: "Limpieza y Fumigación profesional",
-    subtitle: "Servicios garantizados para residencias y comercios",
+    id: "ad-limpieza",
+    kicker: "Mantenimiento integral",
+    title: "Equipos de limpieza y fumigación",
+    subtitle: "Personal equipado para departamentos, oficinas y locales comerciales.",
     cta: "Ver empresas",
-    tone: "accent",
+    variant: "limpieza",
+    action: "empresas",
+    image: "/ads/promo-limpieza.webp",
+    imageAlt: "Equipo profesional de limpieza residencial",
   },
 ]
 
 export function AdSlider({
-  onSelectEmpresa,
   onGoToEmpresas,
+  onGoToBuscar,
 }: {
-  onSelectEmpresa?: (empresa: any) => void
   onGoToEmpresas?: () => void
+  onGoToBuscar?: () => void
 }) {
   const [active, setActive] = useState(0)
-  const trackRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const startTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current)
     timerRef.current = setInterval(() => {
-      // Skip background state updates & layout reflows when page or tab is hidden
       if (typeof document !== "undefined" && document.hidden) return
-      if (!trackRef.current || trackRef.current.offsetParent === null) return
+      if (!containerRef.current || containerRef.current.offsetParent === null) return
       setActive((prev) => (prev + 1) % promoAds.length)
-    }, 5500)
+    }, 6000)
   }
 
   useEffect(() => {
@@ -57,93 +77,166 @@ export function AdSlider({
   }, [])
 
   const goToSlide = (index: number) => {
-    setActive(index)
+    const normalized = (index + promoAds.length) % promoAds.length
+    setActive(normalized)
     startTimer()
   }
 
-  useEffect(() => {
-    const track = trackRef.current
-    if (!track) return
-    const child = track.children[active] as HTMLElement | undefined
-    if (child) {
-      track.scrollTo({ left: child.offsetLeft - track.offsetLeft, behavior: "smooth" })
-    }
-  }, [active])
-
-  function handleScroll() {
-    const track = trackRef.current
-    if (!track) return
-    const index = Math.round(track.scrollLeft / track.clientWidth)
-    if (index !== active) setActive(index)
-  }
-
   return (
-    <section aria-label="Promociones" className="flex flex-col gap-3 px-4 lg:px-8">
+    <section aria-label="Destacados editoriales" className="flex w-full min-w-0 flex-col gap-2.5 px-3.5 sm:px-4 lg:px-8">
       <div
-        ref={trackRef}
-        onScroll={handleScroll}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        ref={containerRef}
+        className="relative w-full min-w-0 overflow-hidden rounded-2xl border border-border shadow-xs"
       >
-        {promoAds.map((ad) => (
-          <article
-            key={ad.id}
-            className="relative flex min-w-full snap-center overflow-hidden rounded-2xl min-h-[160px] lg:min-h-[200px]"
-          >
-            {/* Gradient background con paleta oficial Chambista */}
-            <div
-              className={`absolute inset-0 ${ad.tone === "empresas"
-                  ? "bg-gradient-to-br from-[#0e1b5b] via-[#162044] to-[#0e1b5b]"
-                  : ad.tone === "primary"
-                    ? "bg-gradient-to-br from-[#ff8a00] via-[#ff6a00] to-[#e05d00]"
-                    : "bg-gradient-to-br from-[#00DCE1] via-[#00B6CE] to-[#0088A8]"
+        {/* Sliding track strictly clipped — never widens page or scrolls horizontally */}
+        <div
+          className="flex w-full transition-transform duration-500 ease-out"
+          style={{ transform: `translateX(-${active * 100}%)` }}
+        >
+          {promoAds.map((ad, i) => {
+            const isDarkBg = ad.variant !== "empresas"
+            return (
+              <article
+                key={ad.id}
+                aria-hidden={i !== active}
+                className={`grid w-full min-w-full shrink-0 overflow-hidden min-h-[188px] sm:min-h-[214px] ${
+                  ad.variant === "electricistas"
+                    ? "grid-cols-[1.35fr_0.65fr] sm:grid-cols-[1.25fr_0.95fr] bg-[#171717] text-white"
+                    : ad.variant === "limpieza"
+                      ? "grid-cols-[1.35fr_0.65fr] sm:grid-cols-[1.25fr_0.95fr] bg-[#123029] text-white"
+                      : "grid-cols-[1.35fr_0.65fr] sm:grid-cols-[1.3fr_0.9fr] bg-card text-foreground"
                 }`}
-            />
-            {/* Decorative circles */}
-            <div className="absolute -right-8 -top-8 size-40 rounded-full bg-white/10" />
-            <div className="absolute -right-4 bottom-0 size-24 rounded-full bg-white/5" />
-
-            <div className="relative flex w-full flex-col justify-between gap-6 p-6 text-white">
-              <div className="max-w-[75%]">
-                {ad.isEmpresaBanner && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase text-white mb-2">
-                    <Building2 className="size-3" /> Anuncios Iniciales
-                  </span>
-                )}
-                <h3 className="text-balance font-sans text-xl font-extrabold leading-tight">
-                  {ad.title}
-                </h3>
-                <p className="mt-1.5 text-sm text-white/80">{ad.subtitle}</p>
-              </div>
-              <button
-                onClick={() => {
-                  if (onGoToEmpresas) onGoToEmpresas()
-                }}
-                className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white px-5 py-2 text-sm font-bold text-gray-900 shadow-sm transition hover:bg-white/90 active:scale-95"
               >
-                {ad.cta}
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </article>
-        ))}
+                {/* Left editorial column */}
+                <div className="flex min-w-0 flex-col justify-between gap-3.5 p-4 sm:p-7">
+                  <div className="min-w-0">
+                    <p
+                      className={`text-[10px] font-bold uppercase tracking-[0.12em] truncate ${
+                        ad.variant === "electricistas"
+                          ? "text-orange-400"
+                          : ad.variant === "limpieza"
+                            ? "text-teal-300"
+                            : "text-primary"
+                      }`}
+                    >
+                      {ad.kicker}
+                    </p>
+                    <h3 className="mt-1 break-words font-sans text-base sm:text-2xl font-extrabold leading-snug tracking-tight">
+                      {ad.title}
+                    </h3>
+                    <p
+                      className={`mt-1.5 text-xs sm:text-sm leading-relaxed line-clamp-2 break-words ${
+                        isDarkBg ? "text-white/75" : "text-muted-foreground"
+                      }`}
+                    >
+                      {ad.subtitle}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    tabIndex={i === active ? 0 : -1}
+                    onClick={() => {
+                      if (ad.action === "buscar" && onGoToBuscar) onGoToBuscar()
+                      else if (onGoToEmpresas) onGoToEmpresas()
+                    }}
+                    className={`inline-flex min-h-[38px] sm:min-h-[40px] w-fit items-center gap-1.5 rounded-lg px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-bold transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                      isDarkBg
+                        ? "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-white"
+                        : "bg-foreground text-background hover:opacity-90 focus-visible:outline-primary"
+                    }`}
+                  >
+                    <span>{ad.cta}</span>
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Right visual column */}
+                {ad.image ? (
+                  <div className="relative h-full min-w-0 overflow-hidden">
+                    <img
+                      src={ad.image}
+                      alt={ad.imageAlt || ad.title}
+                      loading={i === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                      className="h-full w-full object-cover object-top"
+                    />
+                    <div
+                      className={`pointer-events-none absolute inset-y-0 left-0 w-8 ${
+                        ad.variant === "electricistas"
+                          ? "bg-gradient-to-r from-[#171717] to-transparent"
+                          : "bg-gradient-to-r from-[#123029] to-transparent"
+                      }`}
+                    />
+                  </div>
+                ) : (
+                  <div className="relative grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 sm:p-3.5 bg-muted/60 border-l border-border">
+                    <img
+                      src="/providers/camila-vargas.png"
+                      alt="Especialista electricista"
+                      loading="lazy"
+                      className="h-full w-full rounded-lg object-cover object-top"
+                    />
+                    <div className="hidden sm:grid grid-rows-2 gap-1.5">
+                      <img
+                        src="/providers/alonso-medina.png"
+                        alt="Especialista gasfitero"
+                        loading="lazy"
+                        className="h-full w-full rounded-lg object-cover object-top"
+                      />
+                      <img
+                        src="/providers/elena-rivera.png"
+                        alt="Especialista en limpieza"
+                        loading="lazy"
+                        className="h-full w-full rounded-lg object-cover object-top"
+                      />
+                    </div>
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
       </div>
-      <div className="flex items-center justify-center gap-1 py-1">
-        {promoAds.map((ad, i) => (
-          <button
-            key={ad.id}
-            type="button"
-            aria-label={`Ir a promoción ${i + 1}`}
-            onClick={() => goToSlide(i)}
-            className="group flex items-center justify-center p-2 focus:outline-none"
-          >
-            <span
-              className={`block h-2 rounded-full transition-all duration-300 ${i === active
-                  ? "w-7 bg-primary shadow-xs"
-                  : "w-2 bg-muted-foreground/30 group-hover:bg-muted-foreground/60"
+
+      {/* Controls + minimal indicator bars */}
+      <div className="flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => goToSlide(active - 1)}
+          aria-label="Diapositiva anterior"
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition"
+        >
+          <ChevronLeft className="size-4" aria-hidden="true" />
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          {promoAds.map((ad, i) => (
+            <button
+              key={ad.id}
+              type="button"
+              aria-label={`Diapositiva ${i + 1}`}
+              aria-pressed={i === active}
+              onClick={() => goToSlide(i)}
+              className="flex h-7 items-center px-1 rounded-md focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span
+                className={`block h-1.5 rounded-full transition-all duration-300 ${
+                  i === active ? "w-6 bg-foreground" : "w-2 bg-border hover:bg-muted-foreground/50"
                 }`}
-            />
-          </button>
-        ))}
+              />
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => goToSlide(active + 1)}
+          aria-label="Diapositiva siguiente"
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition"
+        >
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </button>
       </div>
     </section>
   )

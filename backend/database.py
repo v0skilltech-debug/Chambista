@@ -1,9 +1,12 @@
 import os
+from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from dotenv import load_dotenv
 
-load_dotenv(dotenv_path="../.env")
+_BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(_BASE_DIR / ".env")
+load_dotenv(_BASE_DIR.parent / ".env")
 
 # Default local connection, user should update if needed
 raw_url = os.getenv("DATABASE_URL", "sqlite:///./chambista.db")

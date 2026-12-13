@@ -1,4 +1,4 @@
-/* === Chambista Design System === */
+/* === Chambista Editorial Design System === */
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
@@ -7,7 +7,12 @@
 
 @theme inline {
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-cyan: var(--brand-cyan);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -42,201 +47,103 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.65);
+  --radius-3xl: calc(var(--radius) * 2);
+  --radius-4xl: calc(var(--radius) * 2.4);
 }
 
-/* === LIGHT THEME (Unified with Chambista HTML Branding) === */
-:root, .dark, .force-light {
-  color-scheme: light !important;
-  --background: #ffffff !important;
-  --foreground: #162044 !important; /* Ink de Chambista */
-  --card: #ffffff !important;
-  --card-foreground: #162044 !important;
-  --popover: #ffffff !important;
-  --popover-foreground: #162044 !important;
-  --primary: #ff8a00 !important; /* Naranja Oficial Chambista */
-  --primary-foreground: #ffffff !important;
-  --secondary: #0e1b5b !important; /* Azul Marino Oficial Chambista */
-  --secondary-foreground: #ffffff !important;
-  --muted: #eef2f5 !important; /* Gris suave */
-  --muted-foreground: #65708a !important;
-  --accent: #fff8f1 !important; /* Crema claro */
-  --accent-foreground: #ff6a00 !important;
-  --destructive: #ef4444 !important;
-  --border: #dfe5eb !important;
-  --input: #dfe5eb !important;
-  --ring: #ff8a00 !important;
-  --chart-1: #ff8a00 !important;
-  --chart-2: #0e1b5b !important;
-  --chart-3: #22c7c9 !important; /* Turquesa */
-  --chart-4: #ff6a00 !important;
-  --chart-5: #178a68 !important;
-  --radius: 1rem !important; /* Rounder corners globally */
-  --sidebar: #0e1b5b !important;
-  --sidebar-foreground: #ffffff !important;
-  --sidebar-primary: #ff8a00 !important;
-  --sidebar-primary-foreground: #ffffff !important;
-  --sidebar-accent: rgba(255, 255, 255, 0.1) !important;
-  --sidebar-accent-foreground: #ffffff !important;
-  --sidebar-border: rgba(255, 255, 255, 0.15) !important;
-  --sidebar-ring: #ff8a00 !important;
-  background-color: #ffffff !important;
-  color: #162044 !important;
+/* === LIGHT THEME (Warm Stone / Editorial Craft) === */
+:root {
+  color-scheme: light;
+  --background: #f5f3ee;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #ea580c;
+  --primary-foreground: #ffffff;
+  --secondary: #ebe8e0;
+  --secondary-foreground: #171717;
+  --brand-navy: #1c2541;
+  --brand-cyan: #0d9488;
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --muted: #ece9e2;
+  --muted-foreground: #57534e;
+  --accent: #fff3eb;
+  --accent-foreground: #c2410c;
+  --destructive: #dc2626;
+  --border: #dfdacf;
+  --input: #d6d1c6;
+  --ring: #ea580c;
+  --chart-1: #ea580c;
+  --chart-2: #1c2541;
+  --chart-3: #0d9488;
+  --chart-4: #d97706;
+  --chart-5: #15803d;
+  --radius: 0.875rem;
+  --sidebar: #171717;
+  --sidebar-foreground: #faf9f6;
+  --sidebar-primary: #ea580c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #faf9f6;
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-ring: #ea580c;
+}
+
+/* === DARK THEME (Deep Charcoal / Warm Slate) === */
+.dark {
+  color-scheme: dark;
+  --background: #101114;
+  --foreground: #f4f2ed;
+  --card: #181a1f;
+  --card-foreground: #f4f2ed;
+  --popover: #1d2026;
+  --popover-foreground: #f4f2ed;
+  --primary: #f97316;
+  --primary-foreground: #ffffff;
+  --secondary: #22252c;
+  --secondary-foreground: #f4f2ed;
+  --brand-navy: #273254;
+  --brand-cyan: #2dd4bf;
+  --success: #22c55e;
+  --success-foreground: #052e16;
+  --muted: #20232a;
+  --muted-foreground: #a1a1aa;
+  --accent: #291d16;
+  --accent-foreground: #fdba74;
+  --destructive: #f87171;
+  --border: #2a2d35;
+  --input: #31353f;
+  --ring: #f97316;
+  --chart-1: #f97316;
+  --chart-2: #60a5fa;
+  --chart-3: #2dd4bf;
+  --chart-4: #fbbf24;
+  --chart-5: #22c55e;
+  --sidebar: #14161a;
+  --sidebar-foreground: #f4f2ed;
+  --sidebar-primary: #f97316;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.07);
+  --sidebar-accent-foreground: #f4f2ed;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --sidebar-ring: #f97316;
 }
 
 @layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground transition-colors duration-200;
   }
-}
-
-/* === Mobile Bottom Arch Navigation (Hexágono Naranja UX) === */
-.arch-nav-wrapper {
-  filter: drop-shadow(0 -8px 22px rgba(15, 23, 42, 0.09));
-}
-
-.arch-bg-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  transition: transform 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
-  transform-origin: bottom center;
-}
-
-.arch-nav-wrapper.bump-flex .arch-bg-svg {
-  transform: scaleY(1.08);
-}
-
-.arch-hex-wrap {
-  position: relative;
-  width: 58px;
-  height: 58px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
-  filter: drop-shadow(0 10px 16px rgba(255, 107, 0, 0.42));
-}
-
-.arch-center-btn:hover .arch-hex-wrap {
-  transform: translateY(-4px) scale(1.05);
-  filter: drop-shadow(0 14px 20px rgba(255, 107, 0, 0.52));
-}
-
-.arch-center-btn:active .arch-hex-wrap {
-  transform: translateY(1px) scale(0.93);
-}
-
-.arch-center-btn.is-active .arch-hex-wrap {
-  transform: translateY(-4px) scale(1.06);
-}
-
-.arch-fab-halo {
-  position: absolute;
-  inset: 6px;
-  background: linear-gradient(135deg, #ffa726, #ff6b00);
-  border-radius: 18px;
-  filter: blur(11px);
-  opacity: 0.7;
-  z-index: 0;
-  pointer-events: none;
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-@keyframes archHexPulseWave {
-  0% {
-    transform: scale(0.92);
-    opacity: 0.85;
-  }
-  100% {
-    transform: scale(1.52);
-    opacity: 0;
-  }
-}
-
-.arch-hex-ripple {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  opacity: 0;
-  z-index: 0;
-}
-
-.arch-hex-ripple.animate-wave {
-  animation: archHexPulseWave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.arch-side-btn,
-.arch-center-btn {
-  min-width: 48px;
-  min-height: 48px;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  background: transparent;
-  border: none;
-}
-
-.arch-side-btn:focus-visible,
-.arch-center-btn:focus-visible {
-  outline: 2.5px solid #ff6b00;
-  outline-offset: 2px;
-  border-radius: 16px;
-}
-
-.arch-side-btn {
-  color: #64748b;
-  border-radius: 14px;
-  transition: color 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
-}
-
-.arch-side-btn:hover {
-  color: #e65100;
-  background-color: rgba(255, 107, 0, 0.05);
-}
-
-.arch-side-btn:active {
-  transform: scale(0.94);
-}
-
-.arch-side-btn.is-active {
-  color: #e65100;
-  font-weight: 700;
-  transform: translateY(-2px);
-}
-
-.arch-side-btn .arch-icon-box {
-  position: relative;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease;
-}
-
-.arch-side-btn.is-active .arch-icon-box {
-  background-color: #fff3e0;
-  transform: scale(1.06);
-}
-
-.arch-active-dot {
-  width: 14px;
-  height: 3.5px;
-  border-radius: 9999px;
-  background: linear-gradient(90deg, #ffa726, #ff6b00);
-  opacity: 0;
-  transform: scaleX(0.3);
-  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.arch-side-btn.is-active .arch-active-dot {
-  opacity: 1;
-  transform: scaleX(1);
 }

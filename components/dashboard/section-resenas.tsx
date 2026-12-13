@@ -12,20 +12,11 @@ function Stars({ value }: { value: number }) {
       {[1, 2, 3, 4, 5].map((i) => (
         <Star
           key={i}
-          className={`size-4 ${i <= value ? "fill-chart-3 text-chart-3" : "fill-none text-muted-foreground/40"}`}
+          className={`size-4 ${i <= value ? "fill-amber-400 text-amber-400" : "fill-none text-muted-foreground/40"}`}
         />
       ))}
     </div>
   )
-}
-
-type Review = {
-  id: number
-  rating: number
-  texto: string | null
-  cliente_id: number
-  provider_id: number
-  booking_id: number
 }
 
 export function SectionResenas() {
@@ -65,7 +56,7 @@ export function SectionResenas() {
             <div key={d.stars} className="flex items-center gap-3">
               <span className="flex w-10 shrink-0 items-center gap-1 text-sm text-muted-foreground">
                 {d.stars}
-                <Star className="size-3.5 fill-chart-3 text-chart-3" />
+                <Star className="size-3.5 fill-amber-400 text-amber-400" />
               </span>
               <Progress value={total ? (d.count / total) * 100 : 0} className="h-2 flex-1" />
               <span className="w-8 shrink-0 text-right text-sm text-muted-foreground">{d.count}</span>

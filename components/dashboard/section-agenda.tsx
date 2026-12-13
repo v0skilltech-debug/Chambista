@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Clock, MapPin, CalendarDays, Plane, Ban, Plus, Coffee, Trash2, X } from "lucide-react"
+import { Clock, MapPin, CalendarDays, Plane, Ban, Plus, Trash2, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -64,6 +64,15 @@ export function SectionAgenda() {
       setBloqueos(storedBloqueos ? JSON.parse(storedBloqueos) : DEFAULT_BLOQUEOS)
     }
   }, [])
+
+  useEffect(() => {
+    if (!showAddBlock) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowAddBlock(false)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [showAddBlock])
 
   // Save to localStorage whenever state changes
   const saveSlots = (newSlots: HorarioSlot[]) => {
@@ -239,14 +248,15 @@ export function SectionAgenda() {
                   <div key={slot.hora} className="flex items-center gap-3">
                     <span className="w-14 shrink-0 text-sm text-muted-foreground">{slot.hora}</span>
                     <button
+                      type="button"
                       onClick={() => handleToggleSlot(slot.hora)}
                       disabled={isOcupado}
-                      className={`flex h-9 flex-1 items-center justify-between rounded-xl px-3 text-xs font-semibold transition-all ${
+                      className={`flex min-h-[44px] sm:min-h-9 flex-1 items-center justify-between rounded-xl px-3 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         isOcupado
-                          ? "bg-blue-500/10 text-blue-600 border border-blue-200/50 cursor-not-allowed"
+                          ? "bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/30 cursor-not-allowed"
                           : isBloqueado
                             ? "bg-orange-500 text-white shadow-sm shadow-orange-500/15"
-                            : "border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary hover:bg-slate-50"
+                            : "border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary hover:bg-muted/60"
                       }`}
                     >
                       <span>
@@ -299,11 +309,13 @@ export function SectionAgenda() {
                         <span className="text-xs text-muted-foreground">{b.rango}</span>
                       </div>
                     </div>
-                    <button 
+                    <button
+                      type="button"
+                      aria-label={`Eliminar bloqueo ${b.titulo}`}
                       onClick={() => handleDeleteBlock(b.id)}
-                      className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/5 opacity-0 group-hover:opacity-100 transition-all"
+                      className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-all"
                     >
-                      <Trash2 className="size-4" />
+                      <Trash2 className="size-4" aria-hidden="true" />
                     </button>
                   </div>
                 ))
@@ -317,11 +329,13 @@ export function SectionAgenda() {
       {showAddBlock && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <Card className="relative w-full max-w-md p-6 shadow-xl animate-in fade-in zoom-in-95 duration-150">
-            <button 
+            <button
+              type="button"
+              aria-label="Cerrar modal"
               onClick={() => setShowAddBlock(false)}
-              className="absolute right-4 top-4 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary"
+              className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <X className="size-4" />
+              <X className="size-4" aria-hidden="true" />
             </button>
 
             <h3 className="font-heading text-lg font-bold text-foreground mb-4">Bloquear Agenda / Vacaciones</h3>

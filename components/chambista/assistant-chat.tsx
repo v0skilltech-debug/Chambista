@@ -7,28 +7,23 @@ import {
   User as UserIcon,
   Paperclip,
   X,
-  MessageCircle,
-  Star,
-  MapPin,
-  ArrowUpRight,
   RotateCcw,
   ShieldCheck,
   Zap,
   Droplets,
-  Hammer,
   Paintbrush,
   Snowflake,
   KeyRound,
   AlertTriangle,
   CheckCircle2,
   Wrench,
-  BadgeCheck,
   Camera,
   Mic,
   MicOff,
 } from "lucide-react"
 import { matchCategory, type Provider } from "@/lib/chambista-data"
 import { ChambistaLogoAvatar, type LogoAvatarState } from "./chambista-logo-avatar"
+import { ProviderCard } from "./provider-card"
 
 type SolutionStep = {
   paso: number
@@ -37,13 +32,24 @@ type SolutionStep = {
 }
 
 type DiagnosticData = {
+  intent?: string | null
   categoria?: string | null
+  categorias_secundarias?: string[]
   urgencia?: "alta" | "media" | "baja" | null
   problema?: string | null
   distrito?: string | null
   recomendacion?: string | null
   pasos_solucion?: SolutionStep[]
+  blocked?: boolean
 }
+
+const NON_DIAGNOSTIC_INTENTS = new Set([
+  "saludo",
+  "consulta_plataforma",
+  "aclaracion",
+  "fuera_de_dominio",
+  "bloqueado",
+])
 
 type Message = {
   id: string
@@ -64,213 +70,10 @@ const suggestions = [
   { label: "Pintar paredes", icon: Paintbrush, category: "pintura" },
 ]
 
+import { EMPRESAS_LIST, type EmpresaData } from "@/lib/empresas-data"
+
 let counter = 0
 const uid = () => `m_${Date.now()}_${counter++}`
-
-function getTradeIcon(trade?: string) {
-  const t = (trade || "").toLowerCase()
-  if (t.includes("gasfit") || t.includes("plom") || t.includes("agua")) return Droplets
-  if (t.includes("electr") || t.includes("luz") || t.includes("cable")) return Zap
-  if (t.includes("carpin") || t.includes("mader")) return Hammer
-  if (t.includes("pint")) return Paintbrush
-  if (t.includes("limp")) return Sparkles
-  if (t.includes("refrig") || t.includes("lavad") || t.includes("clima")) return Snowflake
-  if (t.includes("cerraj") || t.includes("llav") || t.includes("chapa")) return KeyRound
-  return Wrench
-}
-
-function getProviderPhoto(photo?: string | null, trade?: string, name?: string): string {
-  if (photo && photo !== "/placeholder.svg" && !photo.includes("placeholder")) {
-    return photo
-  }
-  const cleanTrade = (trade || "").toLowerCase()
-  if (cleanTrade.includes("gasfit") || cleanTrade.includes("plom")) return "/providers/plomero.png"
-  if (cleanTrade.includes("electr")) return "/providers/electricista.png"
-  if (cleanTrade.includes("carpin")) return "/providers/carpintero.png"
-  if (cleanTrade.includes("pint")) return "/providers/pintor.png"
-  if (cleanTrade.includes("limp")) return "/providers/limpieza.png"
-  if (cleanTrade.includes("tec") || cleanTrade.includes("refrig") || cleanTrade.includes("lavad")) return "/providers/tecnico.png"
-  if (cleanTrade.includes("cerraj")) return "/providers/bruno-caceres.png"
-
-  const avatars = [
-    "/providers/alonso-medina.png",
-    "/providers/camila-vargas.png",
-    "/providers/bruno-caceres.png",
-    "/providers/diego-salazar.png",
-    "/providers/elena-rivera.png",
-    "/providers/ivan-lazo.png",
-    "/providers/jorge-delgado.png",
-    "/providers/lucas-condori.png",
-    "/providers/mariana-gallegos.png",
-    "/providers/mateo-quispe.png",
-    "/providers/paola-mamani.png",
-    "/providers/renata-paredes.png",
-    "/providers/sofia-nunez.png",
-    "/providers/valeria-torres.png",
-  ]
-  if (name) {
-    let hash = 0
-    for (let i = 0; i < name.length; i++) hash += name.charCodeAt(i)
-    return avatars[hash % avatars.length]
-  }
-  return "/providers/alonso-medina.png"
-}
-
-function getInitials(name?: string): string {
-  if (!name) return "CH"
-  const parts = name.trim().split(/\s+/)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  }
-  return name.slice(0, 2).toUpperCase()
-}
-
-function SpecialistCard({
-  provider,
-  onSelect,
-  onMessage,
-}: {
-  provider: Provider
-  onSelect: (p: Provider) => void
-  onMessage?: (p: Provider) => void
-}) {
-  const [imgError, setImgError] = useState(false)
-  const TradeIcon = getTradeIcon(provider.trade || provider.categoryName)
-  const photoSrc = getProviderPhoto(provider.photo, provider.trade || provider.categoryName, provider.name)
-  const ratingVal = typeof provider.rating === "number" ? provider.rating.toFixed(1) : "4.9"
-  const reviewsCount = provider.reviews || 14
-  const priceVal = provider.priceFrom || 50
-  const zoneText = provider.zone || provider.district || "Arequipa & Perú"
-
-  const phoneClean = provider.telefono || provider.phone || "954123890"
-
-  const handleWhatsApp = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    const msg = encodeURIComponent(
-      `Hola ${provider.name}, vi tu perfil verificado en Chambista AI y deseo consultar por tu servicio de ${provider.trade || provider.categoryName || "reparación"}.`
-    )
-    window.open(`https://wa.me/51${phoneClean.replace(/\D/g, "")}?text=${msg}`, "_blank")
-  }
-
-  const handleContact = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (onMessage) onMessage(provider)
-    else onSelect(provider)
-  }
-
-  return (
-    <article
-      onClick={() => onSelect(provider)}
-      className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-all duration-200 hover:border-primary/50 hover:shadow-md hover:shadow-primary/5 cursor-pointer overflow-hidden"
-    >
-      {/* Top logo celeste accent line */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#08F6DA] via-[#00DCE1] to-[#00B6CE]" />
-
-      <div className="flex flex-col gap-3">
-        {/* Header: Avatar + Info */}
-        <div className="flex items-start gap-3.5">
-          <div className="relative shrink-0">
-            <div className="relative flex size-14 sm:size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white font-extrabold text-base shadow-sm border border-primary/20 overflow-hidden">
-              {!imgError ? (
-                <img
-                  src={photoSrc}
-                  alt={provider.name}
-                  width={64}
-                  height={64}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setImgError(true)}
-                  className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                />
-              ) : (
-                <span className="tracking-wider">{getInitials(provider.name)}</span>
-              )}
-            </div>
-            <span
-              className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-card shadow-xs"
-              title="Disponible para atención"
-            >
-              <CheckCircle2 className="size-3.5 stroke-[3]" />
-            </span>
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
-                <TradeIcon className="size-3" />
-                {provider.trade || provider.categoryName || "Especialista"}
-              </span>
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600">
-                <BadgeCheck className="size-3" /> Verificado
-              </span>
-            </div>
-
-            <h4 className="font-sans text-sm sm:text-base font-extrabold text-foreground group-hover:text-primary transition-colors leading-snug mt-1 truncate">
-              {provider.name}
-            </h4>
-
-            <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
-              <span className="flex items-center gap-1 text-amber-500 font-bold">
-                <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                {ratingVal}
-                <span className="text-muted-foreground text-[11px] font-normal">
-                  ({reviewsCount} reseñas)
-                </span>
-              </span>
-              <span>•</span>
-              <span className="flex items-center gap-1 truncate text-[11px]">
-                <MapPin className="size-3 text-primary shrink-0" />
-                {zoneText}
-              </span>
-            </div>
-          </div>
-
-          <div className="shrink-0 text-right">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">
-              Tarifa base
-            </span>
-            <span className="text-sm sm:text-base font-black text-foreground">
-              S/ {priceVal}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Action Buttons */}
-      <div className="mt-3.5 pt-3 border-t border-border/60 flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleWhatsApp}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98]"
-          >
-            <MessageCircle className="size-3.5 fill-current" />
-            <span>WhatsApp</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleContact}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground shadow-xs transition hover:bg-primary/90 active:scale-[0.98]"
-          >
-            <Send className="size-3.5" />
-            <span>Mensaje</span>
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between pt-0.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            Respuesta promedio: &lt; 30 min
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:underline">
-            <span>Ver perfil completo</span>
-            <ArrowUpRight className="size-3.5 shrink-0" />
-          </span>
-        </div>
-      </div>
-    </article>
-  )
-}
 
 function getLocalCategoryFallbackSteps(cat?: string | null): SolutionStep[] {
   const c = (cat || "").toLowerCase()
@@ -406,37 +209,37 @@ function SolutionStepsCard({ steps }: { steps: SolutionStep[] }) {
   const getStepBadgeColor = (index: number) => {
     switch (index) {
       case 0:
-        return "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+        return "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30"
       case 1:
         return "bg-primary/15 text-primary border-primary/30"
       case 2:
       default:
-        return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+        return "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30"
     }
   }
 
   return (
-    <div className="mt-3.5 w-full rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/5 via-card to-card p-3.5 sm:p-4 shadow-xs space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="mt-3 w-full rounded-2xl border border-border bg-card p-3.5 sm:p-4 shadow-xs space-y-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300">
       {/* Header */}
-      <div className="flex items-center justify-between pb-1.5 border-b border-border/50">
-        <span className="font-sans text-xs font-extrabold uppercase tracking-wider text-primary flex items-center gap-1.5">
-          <Sparkles className="size-3.5" />
-          3 Pasos para Solucionar tu Problema
+      <div className="flex items-center justify-between pb-1.5 border-b border-border/60">
+        <span className="font-sans text-xs font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+          <Wrench className="size-3.5 text-primary" />
+          3 Pasos Sugeridos
         </span>
-        <span className="text-[10px] font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-          Guía Técnica Rápida
+        <span className="text-[10px] font-bold text-muted-foreground bg-secondary px-2 py-0.5 rounded-md">
+          Guía rápida
         </span>
       </div>
 
       {/* 3 Step Cards */}
-      <div className="grid gap-2.5 sm:grid-cols-1">
+      <div className="grid gap-2 sm:grid-cols-1">
         {steps.slice(0, 3).map((s, idx) => (
           <div
             key={idx}
-            className="group relative flex items-start gap-3 rounded-xl border border-border/80 bg-card p-3 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all duration-200"
+            className="flex items-start gap-3 rounded-xl border border-border/70 bg-background/50 p-3"
           >
             {/* Step number avatar */}
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#FFA726] to-[#FF6B00] text-white font-extrabold text-xs shadow-xs mt-0.5">
+            <div className="flex size-6 shrink-0 items-center justify-center rounded-md bg-foreground text-background font-extrabold text-xs mt-0.5">
               {s.paso || idx + 1}
             </div>
 
@@ -463,16 +266,17 @@ function SolutionStepsCard({ steps }: { steps: SolutionStep[] }) {
 
 export function AssistantChat({
   initialCategory,
+  initialQuery,
   onSelectProvider,
   onMessageProvider,
 }: {
   initialCategory?: string | null
+  initialQuery?: string | null
   onSelectProvider: (p: Provider) => void
   onMessageProvider?: (p: Provider) => void
 }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
-  const [imageFile, setImageFile] = useState<File | null>(null)
   const [imageBase64, setImageBase64] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -497,7 +301,8 @@ export function AssistantChat({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const initialized = useRef(false)
+  const lastCategoryRef = useRef<string | null>(null)
+  const lastQueryRef = useRef<string | null>(null)
 
   useEffect(() => {
     mountedRef.current = true
@@ -666,7 +471,6 @@ export function AssistantChat({
     stopListening(true)
     setMessages([])
     setInput("")
-    setImageFile(null)
     setImageBase64(null)
     setVoiceError(null)
     setTransitionPhase(null)
@@ -674,8 +478,15 @@ export function AssistantChat({
   }
 
   useEffect(() => {
-    if (initialCategory && !initialized.current) {
-      initialized.current = true
+    if (initialQuery && initialQuery !== lastQueryRef.current) {
+      lastQueryRef.current = initialQuery
+      void sendRef.current(initialQuery, null)
+    }
+  }, [initialQuery])
+
+  useEffect(() => {
+    if (initialCategory && initialCategory !== lastCategoryRef.current) {
+      lastCategoryRef.current = initialCategory
 
       const catObj = matchCategory(initialCategory)
       const catName = catObj ? catObj.label : initialCategory
@@ -780,7 +591,6 @@ export function AssistantChat({
     const file = e.target.files?.[0]
     if (!file) return
 
-    setImageFile(file)
     const reader = new FileReader()
     reader.onload = (event) => {
       setImageBase64(event.target?.result as string)
@@ -789,7 +599,6 @@ export function AssistantChat({
   }
 
   const removeImage = () => {
-    setImageFile(null)
     setImageBase64(null)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
@@ -802,6 +611,14 @@ export function AssistantChat({
   async function send(text: string, base64: string | null = null) {
     const clean = text.trim()
     if (!clean && !base64) return
+
+    const historyPayload = messages
+      .slice(-6)
+      .filter((m) => m.text && m.text.trim().length > 0)
+      .map((m) => ({
+        role: m.role,
+        text: m.text.trim().slice(0, 500),
+      }))
 
     const userMsg: Message = {
       id: uid(),
@@ -827,8 +644,9 @@ export function AssistantChat({
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
         : "http://localhost:8000/api"
 
-      // 1. Analyze issue with AI
+      // 1. Analyze issue with AI (with conversation history)
       let aiData: any = null
+      let clientValidationError: string | null = null
       try {
         const res = await fetch(`${API_URL}/ai/analyze`, {
           method: "POST",
@@ -836,104 +654,280 @@ export function AssistantChat({
           body: JSON.stringify({
             text: clean,
             image_base64: base64,
+            history: historyPayload.length > 0 ? historyPayload : undefined,
           }),
         })
         if (res.ok) {
           aiData = await res.json()
+        } else if (res.status === 429) {
+          clientValidationError =
+            "Has alcanzado el límite temporal de consultas a la IA. Por favor espera un minuto e intenta nuevamente."
+        } else if (res.status === 422) {
+          try {
+            const errJson = await res.json()
+            if (typeof errJson?.detail === "string") {
+              clientValidationError = errJson.detail
+            } else if (Array.isArray(errJson?.detail) && errJson.detail[0]?.msg) {
+              clientValidationError = String(errJson.detail[0].msg).replace(/^Value error,\s*/i, "")
+            }
+          } catch {
+            // ignore JSON parse error
+          }
+          if (!clientValidationError) {
+            clientValidationError =
+              "Revisa tu consulta o la imagen adjunta (solo PNG, JPEG o WebP de al menos 32×32 px)."
+          }
         }
       } catch (err) {
         console.warn("AI Backend fallback mode activo", err)
       }
 
-      // Local heuristic fallback if AI analysis was empty
-      if (!aiData || !aiData.categoria) {
-        const lower = clean.toLowerCase()
-        let cat = "gasfiteria"
-        let urg: "alta" | "media" | "baja" = "media"
-        let msg = "Comprendo tu solicitud. He analizado el problema y estos son los técnicos recomendados con mejor valoración:"
-
-        if (lower.includes("luz") || lower.includes("electr") || lower.includes("enchufe") || lower.includes("corto")) {
-          cat = "electricidad"
-          urg = "alta"
-          msg = "Parece un problema eléctrico. Te sugerimos desconectar artefactos sensibles y acudir a un electricista calificado:"
-        } else if (lower.includes("fuga") || lower.includes("agua") || lower.includes("baño") || lower.includes("caño") || lower.includes("lavad")) {
-          cat = "gasfiteria"
-          urg = "alta"
-          msg = "Para fugas o filtraciones sanitarias, te recomendamos cerrar la llave de paso y contactar de inmediato a estos gasfiteros:"
-        } else if (lower.includes("limp") || lower.includes("casa") || lower.includes("desinfec")) {
-          cat = "limpieza"
-          urg = "baja"
-          msg = "Para limpieza integral y mantenimiento de ambientes, aquí tienes especialistas de confianza:"
-        } else if (lower.includes("chapa") || lower.includes("llave") || lower.includes("puerta") || lower.includes("cerraj")) {
-          cat = "cerrajeria"
-          urg = "alta"
-          msg = "En temas de seguridad y cerrajería, estos profesionales brindan atención rápida las 24 horas:"
-        } else if (lower.includes("pint") || lower.includes("pared") || lower.includes("color")) {
-          cat = "pintura"
-          urg = "media"
-          msg = "Para pintura y acabados de primera, estos son los pintores mejor puntuados en la plataforma:"
-        } else if (lower.includes("mueble") || lower.includes("madera") || lower.includes("carpin")) {
-          cat = "carpinteria"
-          urg = "media"
-          msg = "Para trabajos de carpintería y restauración de madera, te recomendamos a los siguientes maestros:"
+      if (clientValidationError) {
+        const minThinkingLeft = Math.max(0, 700 - (Date.now() - startedAt))
+        if (minThinkingLeft > 0) {
+          await new Promise((r) => window.setTimeout(r, minThinkingLeft))
         }
-
-        aiData = {
-          mensaje_usuario: msg,
-          categoria: cat,
-          urgencia: urg,
-          tags: [cat],
-          distrito: null,
-        }
+        if (!mountedRef.current) return
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: uid(),
+            role: "assistant",
+            text: clientValidationError,
+            timestamp: "Ahora",
+          },
+        ])
+        return
       }
 
-      const aiReplyText =
-        aiData.mensaje_usuario || "Aquí tienes a los especialistas calificados para solucionar tu necesidad:"
+      // Local heuristic fallback ONLY if backend could not respond (network/5xx)
+      if (!aiData) {
+        const lower = clean.toLowerCase()
+        const isGreeting = /^(hola|buenos?\s+dias|buenas?\s+tardes|buenas?\s+noches|que\s+tal|gracias)[!.,\s]*$/.test(lower)
+        if (isGreeting && historyPayload.length === 0) {
+          aiData = {
+            intent: "saludo",
+            mensaje_usuario:
+              "¡Hola! Qué gusto saludarte. Cuéntame qué problema tienes en tu hogar o qué especialista necesitas hoy.",
+            categoria: null,
+            urgencia: "baja",
+            tags: [],
+            distrito: null,
+            pasos_solucion: [],
+          }
+        } else {
+          let cat = "gasfiteria"
+          let urg: "alta" | "media" | "baja" = "media"
+          let msg =
+            "Comprendo tu solicitud. He analizado el problema y estos son los técnicos recomendados con mejor valoración:"
 
-      // 2. Fetch matched providers
-      let matchedProviders: Provider[] = []
-      try {
-        const searchRes = await fetch(`${API_URL}/search/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            oficio: aiData.categoria,
-            distrito: aiData.distrito,
-            tags: aiData.tags,
-          }),
-        })
-
-        if (searchRes.ok) {
-          let searchData = await searchRes.json()
-          if (!searchData || searchData.length === 0) {
-            const fallbackRes = await fetch(`${API_URL}/search/`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({}),
-            })
-            searchData = await fallbackRes.json()
+          if (lower.includes("luz") || lower.includes("electr") || lower.includes("enchufe") || lower.includes("corto")) {
+            cat = "electricidad"
+            urg = "alta"
+            msg =
+              "Parece un problema eléctrico. Te sugerimos desconectar artefactos sensibles y acudir a un electricista calificado:"
+          } else if (
+            lower.includes("fuga") ||
+            lower.includes("agua") ||
+            lower.includes("baño") ||
+            lower.includes("caño") ||
+            lower.includes("lavadero") ||
+            lower.includes("tuberia")
+          ) {
+            cat = "gasfiteria"
+            urg = "alta"
+            msg =
+              "Para fugas o filtraciones sanitarias, te recomendamos cerrar la llave de paso y contactar de inmediato a estos gasfiteros:"
+          } else if (lower.includes("lavadora") || lower.includes("refrig") || lower.includes("congel") || lower.includes("aire acondicionado")) {
+            cat = "refrigeracion"
+            urg = "media"
+            msg = "Para fallas en línea blanca y refrigeración, estos técnicos especializados pueden ayudarte:"
+          } else if (lower.includes("limp") || lower.includes("desinfec")) {
+            cat = "limpieza"
+            urg = "baja"
+            msg = "Para limpieza integral y mantenimiento de ambientes, aquí tienes especialistas de confianza:"
+          } else if (lower.includes("chapa") || lower.includes("llave") || lower.includes("puerta") || lower.includes("cerraj")) {
+            cat = "cerrajeria"
+            urg = "alta"
+            msg = "En temas de seguridad y cerrajería, estos profesionales brindan atención rápida:"
+          } else if (lower.includes("pint") || lower.includes("pared") || lower.includes("color")) {
+            cat = "pintura"
+            urg = "media"
+            msg = "Para pintura y acabados de primera, estos son los pintores mejor puntuados en la plataforma:"
+          } else if (lower.includes("mueble") || lower.includes("madera") || lower.includes("carpin")) {
+            cat = "carpinteria"
+            urg = "media"
+            msg = "Para trabajos de carpintería y restauración de madera, te recomendamos a los siguientes maestros:"
           }
 
-          matchedProviders = searchData.map((p: any) => ({
-            id: p.id.toString(),
-            name: p.nombre,
-            trade: p.oficios,
-            categoryName: p.oficios,
-            rating: p.rating,
-            reviews: p.reviews,
-            zone: p.zonas_atencion || "Arequipa & Perú",
-            priceFrom: p.precio_desde || 50,
-            photo: p.avatar,
-            telefono: p.telefono,
-          })).slice(0, 3)
+          aiData = {
+            intent: "diagnostico",
+            mensaje_usuario: msg,
+            categoria: cat,
+            urgencia: urg,
+            tags: [cat],
+            distrito: null,
+          }
         }
-      } catch (e) {
-        console.error("Error buscando proveedores:", e)
       }
 
-      const steps = aiData.pasos_solucion && aiData.pasos_solucion.length >= 3
-        ? aiData.pasos_solucion
-        : getLocalCategoryFallbackSteps(aiData.categoria || "general")
+      const isNonDiagnostic = Boolean(
+        aiData.blocked ||
+          (aiData.intent && NON_DIAGNOSTIC_INTENTS.has(aiData.intent)) ||
+          !aiData.categoria
+      )
+
+      // 2. Fetch matched providers o empresas recomendadas SOLO para diagnósticos reales
+      let matchedProviders: Provider[] = []
+      let isRecommendingEmpresas = false
+      let hadIndependentProviders = false
+
+      if (!isNonDiagnostic) {
+        const mapApiProvider = (p: any): Provider => ({
+          id: p.id.toString(),
+          name: p.nombre,
+          trade: p.oficios,
+          categoryName: p.oficios,
+          rating: p.rating,
+          reviews: p.reviews,
+          zone: p.zonas_atencion || "Arequipa & Perú",
+          priceFrom: p.precio_desde || 50,
+          photo: p.avatar,
+          telefono: p.telefono,
+        })
+
+        try {
+          const searchRes = await fetch(`${API_URL}/search/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              oficio: aiData.categoria,
+              distrito: aiData.distrito,
+              tags: aiData.tags,
+            }),
+          })
+
+          if (searchRes.ok) {
+            const searchData = await searchRes.json()
+            if (Array.isArray(searchData) && searchData.length > 0) {
+              matchedProviders = searchData.map(mapApiProvider).slice(0, 3)
+            }
+          }
+
+          if (Array.isArray(aiData.categorias_secundarias) && aiData.categorias_secundarias.length > 0) {
+            const secRes = await fetch(`${API_URL}/search/`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                oficio: aiData.categorias_secundarias[0],
+                distrito: aiData.distrito,
+              }),
+            })
+            if (secRes.ok) {
+              const secData = await secRes.json()
+              if (Array.isArray(secData) && secData.length > 0) {
+                const existingIds = new Set(matchedProviders.map((m) => m.id))
+                const extra = secData.map(mapApiProvider).find((p: Provider) => !existingIds.has(p.id))
+                if (extra) {
+                  matchedProviders = [...matchedProviders.slice(0, 2), extra]
+                }
+              }
+            }
+          }
+        } catch (e) {
+          console.error("Error buscando proveedores:", e)
+        }
+
+        // Si no hay técnicos independientes cercanos para esta especialidad/zona o se requieren empresas:
+        hadIndependentProviders = matchedProviders.length > 0
+        if (!hadIndependentProviders || aiData.recomendar_empresas) {
+          isRecommendingEmpresas = true
+          const norm = (s?: string | null) =>
+            (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim()
+          const catKey = norm(aiData.categoria)
+          const distKey = norm(aiData.distrito)
+
+          const exactMatches: EmpresaData[] = []
+          const catMatches: EmpresaData[] = []
+          const distMatches: EmpresaData[] = []
+
+          for (const emp of EMPRESAS_LIST) {
+            const cId = norm(emp.categoryId)
+            const srv = norm(emp.servicio)
+            const trade = norm(emp.trade)
+            const ubi = norm(emp.ubicacion)
+            const dist = norm(emp.district)
+
+            const matchesCat =
+              catKey.length > 0 &&
+              ((cId.length > 0 && (cId.includes(catKey) || catKey.includes(cId))) ||
+                srv.includes(catKey) ||
+                trade.includes(catKey))
+            const matchesDist =
+              distKey.length > 0 && (ubi.includes(distKey) || dist.includes(distKey))
+
+            if (matchesCat && matchesDist) {
+              exactMatches.push(emp)
+            } else if (matchesCat) {
+              catMatches.push(emp)
+            } else if (matchesDist) {
+              distMatches.push(emp)
+            }
+          }
+
+          const empresasPool =
+            exactMatches.length > 0
+              ? [...exactMatches, ...catMatches]
+              : catMatches.length > 0
+                ? catMatches
+                : distMatches.length > 0
+                  ? distMatches
+                  : EMPRESAS_LIST
+
+          const mappedEmpresas: Provider[] = empresasPool.slice(0, 3).map((e: EmpresaData) => ({
+            id: e.id,
+            name: e.nombre,
+            trade: e.servicio || e.trade,
+            categoryName: e.categoryName,
+            rating: typeof e.rating === "number" ? e.rating : 4.9,
+            reviews: e.reviews || 30,
+            zone: e.ubicacion || e.zone || "Arequipa & Perú",
+            priceFrom: e.priceFrom || 50,
+            photo: e.photo || "/placeholder.svg",
+            telefono: e.telefonoClean || e.telefono,
+            isEmpresa: true,
+            badgeText: "Empresa Verificada",
+            phone: e.telefono,
+            link: e.link,
+          } as any))
+
+          if (!hadIndependentProviders) {
+            matchedProviders = mappedEmpresas
+          } else {
+            matchedProviders = [...matchedProviders.slice(0, 2), mappedEmpresas[0]]
+          }
+        }
+      }
+
+      let aiReplyText =
+        aiData.mensaje_usuario || "Aquí tienes a los especialistas calificados para solucionar tu necesidad:"
+
+      if (!isNonDiagnostic && isRecommendingEmpresas && matchedProviders.some((p: any) => (p as any).isEmpresa)) {
+        const zonaLabel = aiData.distrito ? `en ${aiData.distrito}` : "en tu zona"
+        if (!aiReplyText.toLowerCase().includes("empresa")) {
+          if (!hadIndependentProviders) {
+            aiReplyText += `\n\nComo no disponemos de técnicos independientes directos en este momento ${zonaLabel}, te recomendamos a estas empresas y contratistas verificados con atención directa y garantía:`
+          } else {
+            aiReplyText += `\n\nTambién incluimos una empresa o contratista verificado con atención directa y garantía para este tipo de trabajo ${zonaLabel}:`
+          }
+        }
+      }
+
+      const steps = isNonDiagnostic
+        ? []
+        : aiData.pasos_solucion && aiData.pasos_solucion.length >= 3
+          ? aiData.pasos_solucion
+          : getLocalCategoryFallbackSteps(aiData.categoria || "general")
 
       // Keep the short thinking animation visible briefly, then celebrate with success
       const minThinkingLeft = Math.max(0, 1100 - (Date.now() - startedAt))
@@ -952,13 +946,16 @@ export function AssistantChat({
           id: uid(),
           role: "assistant",
           text: aiReplyText,
-          providers: matchedProviders,
+          providers: matchedProviders.length > 0 ? matchedProviders : undefined,
           diagnostic: {
+            intent: aiData.intent,
             categoria: aiData.categoria,
+            categorias_secundarias: aiData.categorias_secundarias,
             urgencia: aiData.urgencia,
             problema: clean,
             distrito: aiData.distrito,
             pasos_solucion: steps,
+            blocked: aiData.blocked,
           },
           timestamp: "Ahora",
         },
@@ -1012,18 +1009,8 @@ export function AssistantChat({
           <div className="mx-auto max-w-md w-full flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-300">
             {/* Interactive Centered Chambista Logo Avatar Stage */}
             <div className="relative flex items-center justify-center mb-3">
-              {/* Ambient Glow / Listening / Success Rings */}
-              {isListening ? (
-                <>
-                  <span className="pointer-events-none absolute size-52 rounded-full bg-primary/15 animate-ping [animation-duration:1.8s]" />
-                  <span className="pointer-events-none absolute size-44 rounded-full border-2 border-[#00DFDF]/45 animate-pulse" />
-                </>
-              ) : transitionPhase === "success" ? (
-                <span className="pointer-events-none absolute size-52 rounded-full bg-gradient-to-tr from-emerald-400/20 via-[#00dfdf]/20 to-[#ff8a00]/20 blur-xl animate-pulse" />
-              ) : transitionPhase === "thinking" ? (
-                <span className="pointer-events-none absolute size-48 rounded-full bg-gradient-to-tr from-[#ff8a00]/18 via-transparent to-[#00dfdf]/18 blur-xl animate-pulse" />
-              ) : (
-                <span className="pointer-events-none absolute size-48 rounded-full bg-gradient-to-tr from-[#ff8a00]/14 via-transparent to-[#00dfdf]/14 blur-xl" />
+              {isListening && (
+                <span className="pointer-events-none absolute size-44 rounded-full border-2 border-primary/40 animate-pulse" />
               )}
 
               <div className="relative z-10 flex items-center justify-center p-1">
@@ -1045,13 +1032,13 @@ export function AssistantChat({
             <div
               className={`mb-2.5 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
                 transitionPhase === "success"
-                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700"
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                   : transitionPhase === "thinking"
                     ? "border-primary/35 bg-primary/10 text-primary"
                     : isListening
-                      ? "border-red-500/30 bg-red-500/10 text-red-600"
+                      ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
                       : isSleeping
-                        ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-700"
+                        ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
                         : isTyping
                           ? "border-primary/30 bg-primary/10 text-primary"
                           : "border-border bg-card text-muted-foreground shadow-xs"
@@ -1137,15 +1124,16 @@ export function AssistantChat({
             )}
 
             {voiceError && (
-              <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800">
-                <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span className="text-left">{voiceError}</span>
                 <button
                   type="button"
+                  aria-label="Cerrar aviso de voz"
                   onClick={() => setVoiceError(null)}
-                  className="ml-auto text-amber-700 hover:text-amber-900"
+                  className="ml-auto flex size-8 items-center justify-center rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 hover:text-amber-900 dark:hover:text-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700"
                 >
-                  <X className="size-3.5" />
+                  <X className="size-3.5" aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -1156,16 +1144,16 @@ export function AssistantChat({
           ref={scrollRef}
           className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-3.5 [scrollbar-width:thin]"
         >
-          <div className="mx-auto max-w-2xl w-full space-y-3.5">
+          <div className="mx-auto max-w-3xl w-full space-y-3.5">
             {messages.length > 0 && (
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleResetChat}
                   title="Reiniciar conversación"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95"
+                  className="inline-flex min-h-[44px] sm:min-h-8 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1 text-[11px] font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <RotateCcw className="size-3" />
+                  <RotateCcw className="size-3" aria-hidden="true" />
                   <span>Nueva consulta</span>
                 </button>
               </div>
@@ -1211,10 +1199,10 @@ export function AssistantChat({
 
                     {/* Bubble */}
                     <div
-                      className={`rounded-2xl px-4 py-3 text-sm sm:text-[15px] leading-relaxed shadow-xs ${
+                      className={`rounded-2xl px-4 py-3 text-sm sm:text-[15px] leading-relaxed shadow-2xs ${
                         isAI
-                          ? "bg-card border border-border/80 text-foreground"
-                          : "bg-gradient-to-r from-primary to-amber-600 text-white font-medium"
+                          ? "bg-card border border-border text-foreground"
+                          : "bg-foreground text-background font-medium"
                       }`}
                     >
                       <p className="whitespace-pre-wrap">{msg.text}</p>
@@ -1250,13 +1238,14 @@ export function AssistantChat({
                           </span>
                         </div>
 
-                        <div className="grid gap-3 sm:grid-cols-1">
+                        <div className={`grid gap-3 ${msg.providers.length > 1 ? "md:grid-cols-2" : "grid-cols-1"}`}>
                           {msg.providers.map((p) => (
-                            <SpecialistCard
+                            <ProviderCard
                               key={p.id}
                               provider={p}
                               onSelect={onSelectProvider}
                               onMessage={onMessageProvider}
+                              variant="detailed"
                             />
                           ))}
                         </div>
@@ -1274,15 +1263,16 @@ export function AssistantChat({
       <div className="shrink-0 bg-background/95 px-3 sm:px-4 pb-2 pt-1.5 border-t border-border backdrop-blur-md">
         <div className="mx-auto max-w-2xl w-full space-y-2">
           {!showCenteredStage && voiceError && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800">
-              <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+              <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <span className="truncate">{voiceError}</span>
               <button
                 type="button"
+                aria-label="Cerrar aviso de voz"
                 onClick={() => setVoiceError(null)}
-                className="ml-auto text-amber-700 hover:text-amber-900"
+                className="ml-auto flex size-8 items-center justify-center rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 hover:text-amber-900 dark:hover:text-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700"
               >
-                <X className="size-3.5" />
+                <X className="size-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -1293,7 +1283,7 @@ export function AssistantChat({
               <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-1">
                 Consultas rápidas:
               </p>
-              <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex flex-wrap gap-1.5 pb-0.5">
                 {suggestions.map((s) => {
                   const Icon = s.icon
                   return (
@@ -1325,10 +1315,11 @@ export function AssistantChat({
                   />
                   <button
                     type="button"
+                    aria-label="Quitar imagen adjunta"
                     onClick={removeImage}
-                    className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black transition"
+                    className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black transition focus-visible:outline-2 focus-visible:outline-white"
                   >
-                    <X className="size-3" />
+                    <X className="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
                 <span className="text-[10px] font-semibold text-muted-foreground mt-0.5 block">
@@ -1352,9 +1343,9 @@ export function AssistantChat({
                 onClick={() => cameraInputRef.current?.click()}
                 aria-label="Tomar foto en este instante"
                 title="Tomar foto con la cámara ahora"
-                className="flex size-9 shrink-0 items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition active:scale-95"
+                className="flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <Camera className="size-4.5" />
+                <Camera className="size-4.5" aria-hidden="true" />
               </button>
 
               {/* Adjuntar foto desde la galería o archivos */}
@@ -1370,13 +1361,13 @@ export function AssistantChat({
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="Adjuntar foto de la galería"
                 title="Adjuntar foto de la galería o archivos"
-                className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition active:scale-95 ${
+                className={`flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   imageBase64
                     ? "bg-primary/15 text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
-                <Paperclip className="size-4.5" />
+                <Paperclip className="size-4.5" aria-hidden="true" />
               </button>
 
               <textarea
@@ -1413,27 +1404,27 @@ export function AssistantChat({
                     ? "Detener micrófono y analizar"
                     : "Dictar problema con el micrófono"
                 }
-                className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 ${
+                className={`flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isListening
                     ? "bg-red-600 text-white shadow-sm shadow-red-500/30 animate-pulse"
                     : "text-muted-foreground hover:bg-primary/10 hover:text-primary"
                 }`}
               >
-                {isListening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                {isListening ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
               </button>
 
               <button
                 type="button"
                 onClick={() => send(input, imageBase64)}
                 aria-label="Enviar consulta"
-                className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-all shadow-xs ${
+                className={`flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl transition-all shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   input.trim() || imageBase64
                     ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95"
                     : "text-muted-foreground/50 bg-muted cursor-not-allowed"
                 }`}
                 disabled={!input.trim() && !imageBase64}
               >
-                <Send className="size-4" />
+                <Send className="size-4" aria-hidden="true" />
               </button>
             </div>
           </div>

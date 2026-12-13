@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
-from sqlalchemy.orm import Session
 from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 from database import get_db
-from core.security import decode_access_token
+from core.auth_deps import get_current_user
 import models
 
 router = APIRouter()
@@ -11,33 +11,23 @@ router = APIRouter()
 @router.get("/")
 def get_notifications(
     user_id: Optional[int] = None,
-    authorization: Optional[str] = Header(None),
-    db: Session = Depends(get_db)
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """Obtener notificaciones del usuario autenticado."""
-    resolved_id = None
+    if user_id is not None and user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No autorizado para ver notificaciones de otro usuario.",
+        )
 
-    if authorization:
-        try:
-            scheme, token = authorization.split(" ")
-            payload = decode_access_token(token)
-            if payload:
-                email = payload.get("sub")
-                user = db.query(models.Usuario).filter(models.Usuario.email == email).first()
-                if user:
-                    resolved_id = user.id
-        except Exception:
-            pass
-
-    if not resolved_id:
-        resolved_id = user_id
-
-    if not resolved_id:
-        return []
-
-    notifs = db.query(models.Notification).filter(
-        models.Notification.user_id == resolved_id
-    ).order_by(models.Notification.created_at.desc()).limit(20).all()
+    notifs = (
+        db.query(models.Notification)
+        .filter(models.Notification.user_id == current_user.id)
+        .order_by(models.Notification.created_at.desc())
+        .limit(20)
+        .all()
+    )
 
     return [
         {
@@ -46,18 +36,27 @@ def get_notifications(
             "titulo": n.titulo,
             "contenido": n.contenido,
             "read": n.read,
-            "created_at": str(n.created_at)
+            "created_at": str(n.created_at),
         }
         for n in notifs
     ]
 
 
 @router.patch("/{notif_id}/read")
-def mark_notification_read(notif_id: int, db: Session = Depends(get_db)):
-    """Marcar una notificación como leída."""
+def mark_notification_read(
+    notif_id: int,
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Marcar una notificación propia como leída."""
     notif = db.query(models.Notification).filter(models.Notification.id == notif_id).first()
     if not notif:
         raise HTTPException(status_code=404, detail="Notificación no encontrada")
+    if notif.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No autorizado para modificar esta notificación.",
+        )
     notif.read = True
     db.commit()
     return {"ok": True}
@@ -66,30 +65,19 @@ def mark_notification_read(notif_id: int, db: Session = Depends(get_db)):
 @router.patch("/mark-all-read")
 def mark_all_read(
     user_id: Optional[int] = None,
-    authorization: Optional[str] = Header(None),
-    db: Session = Depends(get_db)
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Marcar todas las notificaciones del usuario como leídas."""
-    resolved_id = None
-    if authorization:
-        try:
-            scheme, token = authorization.split(" ")
-            payload = decode_access_token(token)
-            if payload:
-                email = payload.get("sub")
-                user = db.query(models.Usuario).filter(models.Usuario.email == email).first()
-                if user:
-                    resolved_id = user.id
-        except Exception:
-            pass
-    if not resolved_id:
-        resolved_id = user_id
-    if not resolved_id:
-        return {"ok": False, "detail": "No user identified"}
+    """Marcar todas las notificaciones del usuario autenticado como leídas."""
+    if user_id is not None and user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No autorizado para modificar notificaciones de otro usuario.",
+        )
 
     db.query(models.Notification).filter(
-        models.Notification.user_id == resolved_id,
-        models.Notification.read == False
+        models.Notification.user_id == current_user.id,
+        models.Notification.read == False,
     ).update({"read": True})
     db.commit()
     return {"ok": True}

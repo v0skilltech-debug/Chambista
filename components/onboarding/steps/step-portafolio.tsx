@@ -199,12 +199,13 @@ export function StepPortafolio({ data, update }: StepProps) {
                 </span>
                 <button
                   type="button"
+                  aria-label={`Eliminar certificado ${c}`}
                   onClick={() =>
                     update({ certificados: data.certificados.filter((_, idx) => idx !== i) })
                   }
-                  className="text-muted-foreground hover:text-destructive transition-colors"
+                  className="flex size-11 sm:size-8 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <Trash2 className="size-4" />
+                  <Trash2 className="size-4" aria-hidden="true" />
                 </button>
               </li>
             ))}

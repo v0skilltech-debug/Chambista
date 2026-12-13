@@ -1,31 +1,26 @@
 "use client"
 
-import React, { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
-  Briefcase,
   CheckCircle2,
   Clock,
   DollarSign,
   Star,
   Calendar,
   MessageCircle,
-  Phone,
   ArrowRight,
   MapPin,
   ShieldCheck,
   Edit3,
   Layers,
   Inbox,
-  Sparkles,
   Check,
-  X,
   UserCheck,
   RefreshCw,
   Loader2,
   AlertCircle,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { apiClient } from "@/lib/api/client"
 
@@ -84,7 +79,6 @@ export function ProviderDashboardView({
   const [solicitudes, setSolicitudes] = useState<SolicitudReal[]>([])
   const [agenda, setAgenda] = useState<AgendaItemReal[]>([])
   const [resenas, setResenas] = useState<ResenaReal[]>([])
-  const [providerId, setProviderId] = useState<number | null>(null)
 
     // Fetch real data from database via backend API
     const loadDashboardData = useCallback(async () => {
@@ -119,7 +113,6 @@ export function ProviderDashboardView({
             setAgenda(d.agenda)
           }
           if (d.perfil?.id) {
-            setProviderId(d.perfil.id)
             // Fetch real reviews from DB
             try {
               const revRes = await apiClient.get(`/reviews/provider/${d.perfil.id}`)
@@ -149,19 +142,17 @@ export function ProviderDashboardView({
       // Real action: Aceptar Solicitud en Base de Datos
       const handleAcceptSolicitud = async (id: number) => {
         setActionLoadingId(id)
+        setErrorMsg(null)
         try {
-          await apiClient.patch(`/bookings/${id}?estado=aceptada`, {})
+          await apiClient.patch(`/bookings/${id}?estado=programada`, {})
           setSolicitudes((prev) =>
-            prev.map((s) => (s.id === id ? { ...s, estado: "aceptada" } : s))
+            prev.map((s) => (s.id === id ? { ...s, estado: "programada" } : s))
           )
           // Refetch stats to keep sync with DB
           loadDashboardData()
         } catch (err) {
           console.error("Error al aceptar solicitud:", err)
-          // Fallback local update
-          setSolicitudes((prev) =>
-            prev.map((s) => (s.id === id ? { ...s, estado: "aceptada" } : s))
-          )
+          setErrorMsg("No se pudo aceptar la solicitud. Intenta nuevamente.")
         } finally {
           setActionLoadingId(null)
         }
@@ -170,6 +161,7 @@ export function ProviderDashboardView({
         // Real action: Rechazar Solicitud en Base de Datos
         const handleRejectSolicitud = async (id: number) => {
           setActionLoadingId(id)
+          setErrorMsg(null)
           try {
             await apiClient.patch(`/bookings/${id}?estado=rechazada`, {})
             setSolicitudes((prev) =>
@@ -178,9 +170,7 @@ export function ProviderDashboardView({
             loadDashboardData()
           } catch (err) {
             console.error("Error al rechazar solicitud:", err)
-            setSolicitudes((prev) =>
-              prev.map((s) => (s.id === id ? { ...s, estado: "rechazada" } : s))
-            )
+            setErrorMsg("No se pudo rechazar la solicitud. Intenta nuevamente.")
           } finally {
             setActionLoadingId(null)
           }
@@ -196,7 +186,7 @@ export function ProviderDashboardView({
             if (phone) {
               window.open(`https://wa.me/${phone}?text=${text}`, "_blank")
             } else {
-              alert(`El cliente ${s.cliente} no registró número de WhatsApp directo en esta solicitud.`)
+              setErrorMsg(`El cliente ${s.cliente} no registró número de WhatsApp directo en esta solicitud.`)
             }
           }
 
@@ -212,39 +202,46 @@ export function ProviderDashboardView({
           const precioReferencial = providerLocalData?.precioReferencial || 60
 
           return (
-                <div className="w-full max-w-6xl mx-auto py-4 sm:py-6 px-3 sm:px-6 lg:px-8 space-y-6">
-                  {/* ─── Top Verification & Welcome Banner ─── */}
-                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-3xl border border-primary/20 bg-gradient-to-r from-[#FF9E00] via-[#FF7A00] to-[#FF5E00] p-5 sm:p-6 text-white shadow-md">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider">
-                          🟢 Perfil Conectado a Base de Datos
-                        </Badge>
-                        <span className="text-xs text-white/70">
-                          {providerLocalData?.tipoCuenta === "empresa" ? "Empresa Verificada" : "Técnico Independiente"}
-                        </span>
+                <div className="w-full max-w-6xl mx-auto py-5 sm:py-6 px-4 sm:px-6 lg:px-8 space-y-6">
+                  {/* ─── Editorial Business Header Card (sin banner genérico ni orbs difusos) ─── */}
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
+                    <div className="flex items-start gap-4">
+                      <div className="hidden sm:flex size-13 shrink-0 items-center justify-center rounded-xl bg-foreground text-background font-sans text-lg font-extrabold">
+                        {nombreMostrar.slice(0, 2).toUpperCase()}
                       </div>
-                      <h1 className="font-sans text-xl sm:text-2xl font-extrabold tracking-tight">
-                        {nombreMostrar}
-                      </h1>
-                      <p className="text-xs text-white/80 flex items-center gap-2">
-                        <span className="font-semibold text-primary">{oficioPrincipal}</span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1">
-                          <MapPin className="size-3 text-primary" /> {distritoMostrar}
-                        </span>
-                      </p>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 rounded-md bg-success/12 px-2 py-0.5 text-[11px] font-bold text-success">
+                            <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                            Perfil activo
+                          </span>
+                          <span className="text-xs text-muted-foreground font-semibold">
+                            {providerLocalData?.tipoCuenta === "empresa" ? "Empresa verificada" : "Técnico independiente"}
+                          </span>
+                        </div>
+                        <h1 className="font-sans text-xl sm:text-2xl font-extrabold tracking-tight text-foreground">
+                          {nombreMostrar}
+                        </h1>
+                        <p className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-primary">{oficioPrincipal}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="flex items-center gap-1">
+                            <MapPin className="size-3.5 text-muted-foreground" aria-hidden="true" /> {distritoMostrar}
+                          </span>
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={loadDashboardData}
+                        aria-label="Actualizar solicitudes"
                         title="Sincronizar con base de datos"
                         disabled={loading}
-                        className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/20 transition active:scale-95 border border-white/15"
+                        className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-bold text-secondary-foreground hover:bg-muted transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
-                        <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+                        <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
                         <span className="hidden sm:inline">Actualizar</span>
                       </button>
 
@@ -252,10 +249,10 @@ export function ProviderDashboardView({
                         <button
                           type="button"
                           onClick={onEditServices}
-                          className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20 transition active:scale-95 border border-white/15"
+                          className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground hover:bg-secondary transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
-                          <Edit3 className="size-3.5" />
-                          <span>Modificar Ficha</span>
+                          <Edit3 className="size-3.5 text-primary" aria-hidden="true" />
+                          <span>Modificar ficha</span>
                         </button>
                       )}
 
@@ -263,9 +260,9 @@ export function ProviderDashboardView({
                         <button
                           type="button"
                           onClick={onSwitchToClient}
-                          className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#0e1b5b] hover:bg-white/90 shadow-sm transition active:scale-95"
+                          className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background hover:opacity-90 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
-                          <UserCheck className="size-3.5" />
+                          <UserCheck className="size-3.5" aria-hidden="true" />
                           <span>Modo Cliente</span>
                         </button>
                       )}
@@ -273,8 +270,8 @@ export function ProviderDashboardView({
                   </div>
 
                   {errorMsg && (
-                    <div className="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
-                      <AlertCircle className="size-4 shrink-0" />
+                    <div role="alert" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                      <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <span>{errorMsg}</span>
                     </div>
                   )}
@@ -337,7 +334,7 @@ export function ProviderDashboardView({
                   </div>
 
                   {/* ─── Tabs (SIN CHATS / SIN ELEMENTOS DESCONECTADOS) ─── */}
-                  <div className="flex items-center gap-2 border-b border-border pb-2 overflow-x-auto [scrollbar-width:none]">
+                  <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2.5">
                     {[
                       { id: "resumen", label: "Resumen de Cuenta", icon: Layers },
                       { id: "solicitudes", label: `Solicitudes (${solicitudes.length})`, icon: Inbox },
@@ -350,8 +347,9 @@ export function ProviderDashboardView({
                         <button
                           key={t.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setActiveTab(t.id as any)}
-                          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${active
+                          className={`flex min-h-[44px] sm:min-h-9 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${active
                               ? "bg-primary text-primary-foreground shadow-xs"
                               : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
                             }`}
@@ -381,7 +379,7 @@ export function ProviderDashboardView({
                             <button
                               type="button"
                               onClick={onEditServices}
-                              className="flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                              className="flex min-h-[44px] sm:min-h-9 items-center gap-1 px-2 text-xs font-bold text-primary hover:underline rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                               <Edit3 className="size-3.5" />
                               <span>Modificar datos</span>
@@ -426,7 +424,7 @@ export function ProviderDashboardView({
                             <button
                               type="button"
                               onClick={() => setActiveTab("solicitudes")}
-                              className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
+                              className="min-h-[44px] sm:min-h-9 px-2 text-xs font-bold text-primary hover:underline flex items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                               <span>Ver todas</span>
                               <ArrowRight className="size-3" />
@@ -463,8 +461,8 @@ export function ProviderDashboardView({
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
                             s.estado === "nueva"
                               ? "bg-primary/10 text-primary"
-                              : s.estado === "aceptada"
-                              ? "bg-emerald-500/10 text-emerald-600"
+                              : s.estado === "programada" || s.estado === "aceptada"
+                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                               : "bg-muted text-muted-foreground"
                           }`}
                         >
@@ -483,7 +481,7 @@ export function ProviderDashboardView({
                         <button
                           type="button"
                           onClick={() => handleContactWhatsApp(s)}
-                          className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition active:scale-95 shadow-xs"
+                          className="flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition active:scale-95 shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                         >
                           <MessageCircle className="size-3.5 fill-current" />
                           <span>WhatsApp</span>
@@ -494,7 +492,7 @@ export function ProviderDashboardView({
                           type="button"
                           disabled={actionLoadingId === s.id}
                           onClick={() => handleAcceptSolicitud(s.id)}
-                          className="flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition active:scale-95"
+                          className="flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
                           {actionLoadingId === s.id ? (
                             <Loader2 className="size-3.5 animate-spin" />
@@ -561,8 +559,8 @@ export function ProviderDashboardView({
                                                   <span
                                                     className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full uppercase mt-1 ${s.estado === "nueva"
                                                         ? "bg-primary/10 text-primary border border-primary/20"
-                                                        : s.estado === "aceptada"
-                                                          ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                                                        : s.estado === "programada" || s.estado === "aceptada"
+                                                          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25"
                                                           : "bg-muted text-muted-foreground"
                                                       }`}
                                                   >
@@ -578,12 +576,12 @@ export function ProviderDashboardView({
                                               </div>
                                             )}
 
-                                                  <div className="flex items-center justify-end gap-2 pt-1">
+                                                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                                                     {s.telefono && (
                       <button
                         type="button"
                         onClick={() => handleContactWhatsApp(s)}
-                        className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition active:scale-95 shadow-xs"
+                        className="flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition active:scale-95 shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                       >
                         <MessageCircle className="size-3.5 fill-current" />
                         <span>WhatsApp</span>
@@ -596,7 +594,7 @@ export function ProviderDashboardView({
                                                         type="button"
                                                         disabled={actionLoadingId === s.id}
                                                         onClick={() => handleRejectSolicitud(s.id)}
-                                                        className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted transition active:scale-95"
+                                                        className="min-h-[44px] sm:min-h-9 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                                       >
                                                         Rechazar
                                                       </button>
@@ -604,7 +602,7 @@ export function ProviderDashboardView({
                                                         type="button"
                                                         disabled={actionLoadingId === s.id}
                                                         onClick={() => handleAcceptSolicitud(s.id)}
-                                                        className="flex items-center gap-1 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition active:scale-95 shadow-xs"
+                                                        className="flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition active:scale-95 shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                                       >
                                                         {actionLoadingId === s.id ? (
                                                           <Loader2 className="size-3.5 animate-spin" />

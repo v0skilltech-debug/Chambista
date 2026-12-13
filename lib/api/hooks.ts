@@ -55,16 +55,14 @@ export const updateBookingStatus = async (bookingId: number, estado: string) => 
   return data;
 };
 
-export const useNotifications = (userId?: number) => {
+export const useNotifications = (_userId?: number) => {
   return useQuery({
-    queryKey: ["notifications", userId],
+    queryKey: ["notifications"],
     queryFn: async () => {
-      const url = userId 
-        ? `/notifications/?user_id=${userId}` 
-        : `/notifications/`;
-      const { data } = await apiClient.get(url);
+      const { data } = await apiClient.get("/notifications/");
       return data as any[];
     },
+    enabled: typeof window !== "undefined" && !!localStorage.getItem("chambista_token"),
     refetchInterval: 30000,
   });
 };

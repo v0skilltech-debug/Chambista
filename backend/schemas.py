@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
 
 class UsuarioBase(BaseModel):
@@ -17,14 +17,8 @@ class UsuarioCreate(UsuarioBase):
     @field_validator("password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("La contraseña debe tener al menos 8 caracteres.")
-        if not any(c.isupper() for c in v):
-            raise ValueError("La contraseña debe contener al menos una letra mayúscula.")
-        if not any(c.islower() for c in v):
-            raise ValueError("La contraseña debe contener al menos una letra minúscula.")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("La contraseña debe contener al menos un número.")
+        if len(v) < 6:
+            raise ValueError("La contraseña debe tener al menos 6 caracteres.")
         return v
 
     @field_validator("dni")
@@ -143,13 +137,13 @@ class BookingResponse(BookingBase):
         from_attributes = True
 
 class ReviewBase(BaseModel):
-    rating: float
-    texto: Optional[str] = None
+    rating: float = Field(..., ge=1.0, le=5.0)
+    texto: Optional[str] = Field(default=None, max_length=1000)
 
 class ReviewCreate(ReviewBase):
     booking_id: int
     provider_id: int
-    cliente_id: int
+    cliente_id: Optional[int] = None
 
 class ReviewResponse(ReviewBase):
     id: int

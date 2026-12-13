@@ -2,6 +2,8 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Plus_Jakarta_Sans, Nunito_Sans } from 'next/font/google'
 import './globals.css'
+import { QueryProvider } from '@/components/providers/query-provider'
+import { ThemeProvider } from '@/components/theme-provider'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -20,8 +22,7 @@ const nunito = Nunito_Sans({
 export const metadata: Metadata = {
   title: 'Chambista — Encuentra profesionales de confianza',
   description:
-    'Chambista conecta a las personas con plomeros, electricistas, técnicos y más profesionales locales de confianza.',
-  generator: 'v0.app',
+    'Chambista conecta a las personas con plomeros, electricistas, técnicos y más profesionales y empresas locales de confianza en Arequipa y todo el Perú.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -31,24 +32,32 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: '/5447b5d0-2e72-43c0-bb40-a545a174aec4-removebg-preview.png',
+        url: '/favicon.ico',
+        sizes: '48x48',
+        type: 'image/x-icon',
+      },
+      {
+        url: '/icon-192.png',
         sizes: '192x192',
         type: 'image/png',
       },
+      {
+        url: '/icon-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+      },
     ],
-    apple: '/5447b5d0-2e72-43c0-bb40-a545a174aec4-removebg-preview.png',
+    apple: '/apple-touch-icon.png',
   },
 }
 
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
+    { media: '(prefers-color-scheme: light)', color: '#f1f5fb' },
+    { media: '(prefers-color-scheme: dark)', color: '#080d1a' },
   ],
 }
-
-import { QueryProvider } from '@/components/providers/query-provider'
 
 export default function RootLayout({
   children,
@@ -56,16 +65,40 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es" className={`${jakarta.variable} ${nunito.variable}`}>
+    <html
+      lang="es"
+      suppressHydrationWarning
+      className={`${jakarta.variable} ${nunito.variable}`}
+    >
       <head>
         <link rel="preconnect" href="https://chambista.onrender.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://chambista.onrender.com" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var t = localStorage.getItem('chambista_theme');
+                  if (t === 'dark') {
+                    document.documentElement.classList.add('dark');
+                    document.documentElement.style.colorScheme = 'dark';
+                  } else {
+                    document.documentElement.classList.remove('dark');
+                    document.documentElement.style.colorScheme = 'light';
+                  }
+                } catch (e) {}
+              })();
+            `,
+          }}
+        />
       </head>
       <body className="antialiased font-body bg-background text-foreground">
-        <QueryProvider>
-          {children}
-          {process.env.NODE_ENV === 'production' && <Analytics />}
-        </QueryProvider>
+        <ThemeProvider>
+          <QueryProvider>
+            {children}
+            {process.env.NODE_ENV === 'production' && <Analytics />}
+          </QueryProvider>
+        </ThemeProvider>
         {/* PWA Service Worker handling: unregister on dev/localhost to avoid caching issues, register in production */}
         <script
           dangerouslySetInnerHTML={{

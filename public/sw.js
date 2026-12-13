@@ -1,8 +1,13 @@
-// Chambista Service Worker v2 — Minimal app shell precache + immutable static cache + SWR
-const CACHE_NAME = 'chambista-v2'
+// Chambista Service Worker v3 — Minimal app shell precache + immutable static cache + SWR
+const CACHE_NAME = 'chambista-v3'
 const STATIC_ASSETS = [
   '/manifest.json',
   '/logo-chambista-oficial.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
+  '/favicon.ico',
 ]
 
 // Install: pre-cache only lightweight shell assets so first-load bandwidth stays free for LCP

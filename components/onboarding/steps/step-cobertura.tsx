@@ -1,6 +1,6 @@
 'use client'
 
-import { Home, Wrench, Building2, Zap, Clock, CalendarDays, MapPin } from 'lucide-react'
+import { Home, Wrench, Building2, Zap, CalendarDays, MapPin } from 'lucide-react'
 import type { StepProps } from '../onboarding-wizard'
 import type { ModalidadAtencion } from '@/lib/onboarding-types'
 import { DIAS_SEMANA, DISTRITOS_POR_CIUDAD } from '@/lib/chambista-data'
@@ -198,8 +198,10 @@ export function StepCobertura({ data, update }: StepProps) {
             </div>
           </div>
           <Switch
+            aria-label="Atender emergencias 24/7"
             checked={data.atiendeEmergencias}
             onCheckedChange={(checked) => update({ atiendeEmergencias: checked })}
+            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           />
         </div>
       </div>

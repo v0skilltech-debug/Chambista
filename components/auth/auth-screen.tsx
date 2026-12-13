@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Eye, EyeOff, ArrowRight, ShieldCheck, Star, Users, Zap, Home, Wrench, Building2 } from 'lucide-react'
 import { ChambistaLogo } from '@/components/chambista-logo'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -48,11 +49,19 @@ export function AuthScreen() {
   const [tab, setTab] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [name, setName] = useState('')
   const [loginError, setLoginError] = useState('')
   const [emailHint, setEmailHint] = useState('')
   const [slideIndex, setSlideIndex] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // Estados para Registro Directo
+  const [regName, setRegName] = useState('')
+  const [regEmail, setRegEmail] = useState('')
+  const [regPassword, setRegPassword] = useState('')
+  const [regRole, setRegRole] = useState<'cliente' | 'independiente' | 'empresa'>('cliente')
+  const [regError, setRegError] = useState('')
+  const [regLoading, setRegLoading] = useState(false)
+  const [showGuidedOptions, setShowGuidedOptions] = useState(false)
 
   const startTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current)
@@ -119,6 +128,72 @@ export function AuthScreen() {
     }
   }
 
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault()
+    setRegError('')
+    if (!regName.trim() || !regEmail.trim() || !regPassword) {
+      setRegError('Por favor completa todos los campos.')
+      return
+    }
+    if (regPassword.length < 6) {
+      setRegError('La contraseña debe tener al menos 6 caracteres.')
+      return
+    }
+
+    setRegLoading(true)
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: regName.trim(),
+          email: regEmail.trim().toLowerCase(),
+          password: regPassword,
+          rol: regRole,
+        }),
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        let errMsg = 'Error al registrar'
+        if (typeof data.detail === 'string') {
+          errMsg = data.detail
+        } else if (Array.isArray(data.detail)) {
+          errMsg = data.detail.map((d: any) => d.msg || d.detail).join(', ')
+        }
+        throw new Error(errMsg)
+      }
+
+      // Auto-login
+      const loginRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: regEmail.trim().toLowerCase(), password: regPassword }),
+      })
+
+      if (!loginRes.ok) {
+        setTab('login')
+        setEmail(regEmail)
+        return
+      }
+
+      const loginData = await loginRes.json()
+      localStorage.setItem('chambista_token', loginData.access_token)
+      localStorage.setItem('chambista_rol', loginData.rol || regRole)
+      localStorage.setItem('chambista_nombre', loginData.nombre || regName.trim())
+
+      if (regRole === 'cliente') {
+        router.push('/cliente')
+      } else {
+        router.push(`/onboarding?tipo=${regRole}`)
+      }
+    } catch (err: any) {
+      setRegError(err.message || 'Error al conectar con el servidor')
+    } finally {
+      setRegLoading(false)
+    }
+  }
+
   const accountTypes = [
     {
       id: 'cliente',
@@ -149,22 +224,25 @@ export function AuthScreen() {
   const currentSlide = HERO_SLIDES[slideIndex]
 
   return (
-    <main className="flex min-h-dvh flex-col bg-white">
+    <main className="flex min-h-dvh flex-col bg-background">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b border-border">
+      <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 border-b border-border bg-card/95 backdrop-blur">
         <ChambistaLogo />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeToggle />
           <button
             type="button"
+            aria-pressed={tab === 'login'}
             onClick={() => setTab('login')}
-            className={`text-sm font-medium px-4 py-2 rounded-full transition-colors ${tab === 'login' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`min-h-[40px] sm:min-h-9 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === 'login' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >
             Iniciar sesión
           </button>
           <button
             type="button"
+            aria-pressed={tab === 'register'}
             onClick={() => setTab('register')}
-            className={`text-sm font-medium px-4 py-2 rounded-full transition-colors ${tab === 'register' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`min-h-[40px] sm:min-h-9 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === 'register' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >
             Crear cuenta
           </button>
@@ -172,15 +250,14 @@ export function AuthScreen() {
       </header>
 
       <div className="flex flex-1 flex-col lg:flex-row">
-        {/* ── Left Panel: Image Carousel con puntos y transición suave ── */}
-        <section className="relative hidden lg:flex lg:w-1/2 overflow-hidden bg-[#0e1b5b]">
-          {/* Slide images con crossfade CSS puro sin parpadeo blanco */}
+        {/* ── Left Panel: Editorial Photography Carousel ── */}
+        <section className="relative hidden lg:flex lg:w-1/2 overflow-hidden bg-[#171717]">
           {HERO_SLIDES.map((slide, i) => (
             <img
               key={slide.src}
               src={slide.src}
               alt={slide.label}
-              className="absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-in-out"
+              className="absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-700 ease-in-out"
               style={{
                 opacity: i === slideIndex ? 1 : 0,
                 pointerEvents: i === slideIndex ? 'auto' : 'none',
@@ -188,11 +265,9 @@ export function AuthScreen() {
             />
           ))}
 
-          {/* Dark overlay gradient con Azul Marino Oficial (#0E1B5B) */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0e1b5b]/95 via-[#0e1b5b]/60 to-[#0e1b5b]/30" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0e1b5b]/50 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
 
-          {/* Top-left: Logo oficial Chambista */}
+          {/* Top-left: logo oficial Chambista */}
           <div className="absolute top-8 left-8 z-10 flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-lg backdrop-blur-md">
             <img
               src="/logo-chambista-oficial.png"
@@ -201,73 +276,37 @@ export function AuthScreen() {
             />
           </div>
 
-          {/* Bottom content */}
-          <div className="absolute bottom-0 left-0 right-0 z-10 p-8">
-            {/* Category pill */}
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-all duration-300">
-              <span className="size-2 rounded-full bg-[#ff8a00] animate-pulse" />
-              {currentSlide.label} · Lima y Arequipa, Perú
-            </div>
-
-            <h2 className="text-3xl font-bold text-white leading-tight mb-1 min-h-[72px] transition-all duration-300">
-              {currentSlide.caption}
-            </h2>
-            <p className="text-white/80 text-sm leading-relaxed mb-5">
-              Conecta con quien sí sabe hacerlo. Sin vueltas, sin perder tiempo.
+          {/* Bottom editorial caption */}
+          <div className="absolute bottom-0 left-0 right-0 z-10 p-10 max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-400 mb-2">
+              {currentSlide.label} · Arequipa y Perú
             </p>
 
-            {/* Social proof avatars con fotos reales de especialistas */}
-            <div className="flex items-center gap-3 mb-5">
-              <div className="flex -space-x-2">
-                {['/providers/mateo-quispe.png', '/providers/paola-mamani.png', '/providers/renata-paredes.png'].map((src, i) => (
-                  <img
-                    key={i}
-                    src={src}
-                    alt="Especialista Chambista"
-                    className="size-8 rounded-full border-2 border-white object-cover shadow-sm"
-                  />
-                ))}
-                <div className="flex size-8 items-center justify-center rounded-full border-2 border-white bg-[#ff8a00] text-[11px] font-bold text-white shadow-sm">
-                  +14
-                </div>
-              </div>
-              <div>
-                <div className="flex text-[#ff8a00] text-xs">{'★'.repeat(5)}</div>
-                <p className="text-white/70 text-[11px]">+2,000 personas confían en Chambista</p>
-              </div>
-            </div>
+            <h2 className="text-3xl font-extrabold text-white leading-tight tracking-tight min-h-[76px] transition-all duration-300">
+              {currentSlide.caption}
+            </h2>
+            <p className="mt-2 text-white/75 text-sm leading-relaxed mb-6">
+              Especialistas y empresas locales con contacto directo y trato transparente.
+            </p>
 
-            {/* Stats grid */}
-            <div className="grid grid-cols-3 gap-2 mb-5">
-              {[
-                { label: '500+', sub: 'Profesionales verificados' },
-                { label: '30min', sub: 'Respuesta promedio' },
-                { label: '4.8★', sub: 'Calificación general' },
-              ].map(s => (
-                <div key={s.sub} className="rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 backdrop-blur-sm">
-                  <p className="text-white font-bold text-base leading-none">{s.label}</p>
-                  <p className="text-white/55 text-[10px] mt-0.5 leading-tight">{s.sub}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Slide dots interactivos y conectados */}
-            <div className="flex items-center gap-1 py-1">
+            {/* Minimal slide indicators */}
+            <div className="flex items-center gap-1.5">
               {HERO_SLIDES.map((slide, i) => {
                 const isActive = i === slideIndex
                 return (
                   <button
                     key={slide.src}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => goToSlide(i)}
                     aria-label={`Ver ${slide.label} (${i + 1} de ${HERO_SLIDES.length})`}
-                    className="group flex items-center justify-center p-2 focus:outline-none"
+                    className="flex h-7 items-center py-2 rounded-md focus-visible:outline-2 focus-visible:outline-white"
                   >
                     <span
-                      className={`block h-2 rounded-full transition-all duration-300 ${
+                      className={`block h-1.5 rounded-full transition-all duration-300 ${
                         isActive
-                          ? 'bg-[#ff8a00] w-7 shadow-xs'
-                          : 'bg-white/40 group-hover:bg-white/80 w-2'
+                          ? 'bg-primary w-8'
+                          : 'bg-white/40 hover:bg-white/75 w-2.5'
                       }`}
                     />
                   </button>
@@ -278,40 +317,39 @@ export function AuthScreen() {
         </section>
 
         {/* Right Panel - Forms */}
-        <section className="flex w-full flex-1 items-center justify-center p-6 lg:w-1/2 bg-white">
-          <div className="w-full max-w-md">
-            {/* Mobile Slider Preview con Puntos */}
-            <div className="lg:hidden mb-6 overflow-hidden rounded-2xl relative bg-[#0e1b5b] p-4 text-white shadow-md">
+        <section className="flex w-full flex-1 items-center justify-center p-5 sm:p-6 lg:w-1/2 bg-background">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 sm:p-8 shadow-sm">
+            {/* Mobile Slider Preview */}
+            <div className="lg:hidden mb-6 overflow-hidden rounded-xl border border-neutral-800 bg-[#171717] p-3.5 text-white">
               <div className="flex items-center gap-3">
                 <img
                   src={currentSlide.src}
                   alt={currentSlide.label}
-                  className="size-16 rounded-xl object-cover border-2 border-white/20 shrink-0 shadow-xs"
+                  className="size-14 rounded-lg object-cover object-top shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white mb-1">
-                    <span className="size-1.5 rounded-full bg-[#ff8a00] animate-pulse" />
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
                     {currentSlide.label}
-                  </span>
-                  <p className="text-xs font-semibold leading-snug line-clamp-2 text-white/90">
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold leading-snug line-clamp-2 text-white/90">
                     {currentSlide.caption}
                   </p>
                 </div>
               </div>
 
-              {/* Mobile Slide dots */}
-              <div className="mt-3 flex items-center justify-center gap-1 border-t border-white/10 pt-2">
+              <div className="mt-2.5 flex items-center justify-center gap-1.5 border-t border-white/10 pt-2">
                 {HERO_SLIDES.map((slide, i) => (
                   <button
                     key={slide.src}
                     type="button"
+                    aria-pressed={i === slideIndex}
                     onClick={() => goToSlide(i)}
                     aria-label={`Ver ${slide.label}`}
-                    className="p-1.5 focus:outline-none"
+                    className="flex h-6 items-center px-0.5 rounded focus-visible:outline-2 focus-visible:outline-white"
                   >
                     <span
-                      className={`block h-1.5 rounded-full transition-all duration-300 ${
-                        i === slideIndex ? 'bg-[#ff8a00] w-6' : 'bg-white/40 w-1.5'
+                      className={`block h-1 rounded-full transition-all duration-300 ${
+                        i === slideIndex ? 'bg-primary w-5' : 'bg-white/35 w-1.5'
                       }`}
                     />
                   </button>
@@ -346,9 +384,9 @@ export function AuthScreen() {
                       }}
                       placeholder="tucorreo@ejemplo.com"
                       required
-                      className="h-12 rounded-xl border-border bg-muted/30 focus:bg-white"
+                      className="h-12 rounded-xl border-border bg-muted/40 focus:bg-card"
                     />
-                    {emailHint && <p className="text-xs text-amber-500">{emailHint}</p>}
+                    {emailHint && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{emailHint}</p>}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="login-password">Contraseña</Label>
@@ -360,10 +398,15 @@ export function AuthScreen() {
                         onChange={e => setPassword(e.target.value)}
                         placeholder="Tu contraseña"
                         required
-                        className="h-12 rounded-xl border-border bg-muted/30 focus:bg-white"
+                        className="h-12 pr-12 rounded-xl border-border bg-muted/40 focus:bg-card"
                       />
-                      <button type="button" onClick={() => setShowPassword(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      <button
+                        type="button"
+                        aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                        onClick={() => setShowPassword(v => !v)}
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
                       </button>
                     </div>
                   </div>
@@ -379,7 +422,7 @@ export function AuthScreen() {
                       <div className="w-full border-t border-border" />
                     </div>
                     <div className="relative flex justify-center text-xs uppercase">
-                      <span className="bg-white px-2 text-muted-foreground font-semibold">o explora sin cuenta</span>
+                      <span className="bg-card px-2 text-muted-foreground font-semibold">o explora sin cuenta</span>
                     </div>
                   </div>
 
@@ -406,30 +449,137 @@ export function AuthScreen() {
               </>
             ) : (
               <>
-                <div className="mb-8">
-                  <h2 className="text-2xl font-bold text-foreground">¿Cómo quieres usar Chambista?</h2>
-                  <p className="mt-1 text-muted-foreground">Elige tu tipo de cuenta para comenzar.</p>
+                <div className="mb-6">
+                  <h2 className="text-2xl font-bold text-foreground">Crear cuenta en Chambista</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Únete para contratar o prestar servicios en Perú.</p>
                 </div>
 
-                <div className="flex flex-col gap-3">
-                  {accountTypes.map((type) => (
-                    <button
-                      key={type.id}
-                      type="button"
-                      onClick={() => router.push(type.href)}
-                      className="group flex items-center gap-4 rounded-2xl border-2 border-border bg-white p-4 text-left transition-all hover:border-primary hover:shadow-md hover:shadow-primary/10 active:scale-[0.98]"
-                    >
-                      <span className={`flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${type.color} shadow-sm`}>
-                        {type.icon}
-                      </span>
-                      <div className="flex-1">
-                        <p className="font-semibold text-foreground">{type.title}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{type.desc}</p>
+                {!showGuidedOptions ? (
+                  <form onSubmit={handleRegister} className="space-y-4">
+                    {/* Selector de rol */}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Tipo de cuenta</Label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { id: 'cliente', label: 'Cliente' },
+                          { id: 'independiente', label: 'Especialista' },
+                          { id: 'empresa', label: 'Empresa' },
+                        ].map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            aria-pressed={regRole === r.id}
+                            onClick={() => setRegRole(r.id as any)}
+                            className={`min-h-[44px] sm:min-h-10 rounded-xl border py-2.5 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                              regRole === r.id
+                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                : 'border-border bg-card text-muted-foreground hover:border-primary/40'
+                            }`}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
                       </div>
-                      <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                    </button>
-                  ))}
-                </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-name">Nombre completo o Razón Social</Label>
+                      <Input
+                        id="reg-name"
+                        type="text"
+                        value={regName}
+                        onChange={(e) => { setRegName(e.target.value); setRegError('') }}
+                        placeholder="Ej. Juan Pérez o Inversiones SAC"
+                        required
+                        className="h-11 rounded-xl border-border bg-muted/40 focus:bg-card"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-email">Correo electrónico</Label>
+                      <Input
+                        id="reg-email"
+                        type="email"
+                        value={regEmail}
+                        onChange={(e) => { setRegEmail(e.target.value); setRegError('') }}
+                        placeholder="tucorreo@ejemplo.com"
+                        required
+                        className="h-11 rounded-xl border-border bg-muted/40 focus:bg-card"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-password">Contraseña (mínimo 6 caracteres)</Label>
+                      <div className="relative">
+                        <Input
+                          id="reg-password"
+                          type={showPassword ? 'text' : 'password'}
+                          value={regPassword}
+                          onChange={(e) => { setRegPassword(e.target.value); setRegError('') }}
+                          placeholder="Mínimo 6 caracteres"
+                          required
+                          className="h-11 pr-12 rounded-xl border-border bg-muted/40 focus:bg-card"
+                        />
+                        <button
+                          type="button"
+                          aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          onClick={() => setShowPassword((v) => !v)}
+                          className="absolute right-0.5 top-1/2 -translate-y-1/2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {regError && (
+                      <p className="rounded-xl bg-destructive/10 px-4 py-2.5 text-xs font-medium text-destructive">{regError}</p>
+                    )}
+
+                    <Button type="submit" size="lg" disabled={regLoading} className="w-full h-12 rounded-xl font-bold gap-2">
+                      {regLoading ? 'Creando cuenta...' : 'Crear cuenta gratis'} <ArrowRight className="size-4" />
+                    </Button>
+
+                    <div className="pt-2 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowGuidedOptions(true)}
+                        className="text-xs text-muted-foreground hover:text-primary transition underline underline-offset-4"
+                      >
+                        ¿Prefieres ver el registro guiado con asistente?
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-xs text-muted-foreground font-semibold">Selecciona la modalidad guiada:</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowGuidedOptions(false)}
+                        className="text-xs text-primary font-bold hover:underline"
+                      >
+                        ← Formulario rápido
+                      </button>
+                    </div>
+                    {accountTypes.map((type) => (
+                      <button
+                        key={type.id}
+                        type="button"
+                        onClick={() => router.push(type.href)}
+                        className="group flex w-full items-center gap-4 rounded-2xl border-2 border-border bg-card p-3.5 text-left transition-all hover:border-primary hover:shadow-md hover:shadow-primary/10 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${type.color} shadow-sm`}>
+                          {type.icon}
+                        </span>
+                        <div className="flex-1">
+                          <p className="font-semibold text-foreground text-sm">{type.title}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">{type.desc}</p>
+                        </div>
+                        <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <p className="mt-6 text-center text-sm text-muted-foreground">
                   ¿Ya tienes cuenta?{' '}

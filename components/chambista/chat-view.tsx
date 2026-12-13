@@ -7,29 +7,18 @@ import {
   Send,
   Phone,
   Loader2,
-  Wrench,
-  CalendarDays,
-  Clock3,
-  MapPin,
-  AlignLeft,
-  CheckCircle2,
   Lock,
   ExternalLink,
   Building2,
   ShieldCheck,
   Search,
   Sparkles,
-  Zap,
-  Hammer,
-  Paintbrush,
-  Droplets,
-  Snowflake,
-  KeyRound,
   Camera,
   Paperclip,
   X,
 } from "lucide-react"
 import type { Provider } from "@/lib/chambista-data"
+import { getProviderPhoto, getTradeIcon } from "@/lib/provider-ui"
 
 const API = process.env.NEXT_PUBLIC_API_URL
   ? `${process.env.NEXT_PUBLIC_API_URL}/api/chat`
@@ -56,72 +45,18 @@ type Conversacion = {
 const LOCAL_CONVS_KEY = "chambista_conversations_cache"
 const LOCAL_MSGS_PREFIX = "chambista_chat_msgs_"
 
-function getTradeIcon(trade?: string) {
-  const t = (trade || "").toLowerCase()
-  if (t.includes("gasfit") || t.includes("plom") || t.includes("agua")) return Droplets
-  if (t.includes("electr") || t.includes("luz") || t.includes("cable")) return Zap
-  if (t.includes("carpin") || t.includes("mader")) return Hammer
-  if (t.includes("pint")) return Paintbrush
-  if (t.includes("limp")) return Sparkles
-  if (t.includes("refrig") || t.includes("lavad")) return Snowflake
-  if (t.includes("cerraj") || t.includes("llav")) return KeyRound
-  return Wrench
-}
-
-function getProviderPhoto(photo?: string | null, trade?: string, name?: string): string {
-  if (photo && photo !== "/placeholder.svg" && !photo.includes("placeholder")) {
-    return photo
-  }
-  const cleanTrade = (trade || "").toLowerCase()
-  if (cleanTrade.includes("gasfit") || cleanTrade.includes("plom")) return "/providers/plomero.png"
-  if (cleanTrade.includes("electr")) return "/providers/electricista.png"
-  if (cleanTrade.includes("carpin")) return "/providers/carpintero.png"
-  if (cleanTrade.includes("pint")) return "/providers/pintor.png"
-  if (cleanTrade.includes("limp")) return "/providers/limpieza.png"
-  if (cleanTrade.includes("tec") || cleanTrade.includes("refrig") || cleanTrade.includes("lavad")) return "/providers/tecnico.png"
-  if (cleanTrade.includes("cerraj")) return "/providers/bruno-caceres.png"
-
-  const avatars = [
-    "/providers/alonso-medina.png",
-    "/providers/camila-vargas.png",
-    "/providers/bruno-caceres.png",
-    "/providers/diego-salazar.png",
-    "/providers/elena-rivera.png",
-    "/providers/ivan-lazo.png",
-    "/providers/jorge-delgado.png",
-    "/providers/lucas-condori.png",
-    "/providers/mariana-gallegos.png",
-    "/providers/mateo-quispe.png",
-    "/providers/paola-mamani.png",
-    "/providers/renata-paredes.png",
-    "/providers/sofia-nunez.png",
-    "/providers/valeria-torres.png",
-  ]
-  if (name) {
-    let hash = 0
-    for (let i = 0; i < name.length; i++) hash += name.charCodeAt(i)
-    return avatars[hash % avatars.length]
-  }
-  return "/providers/alonso-medina.png"
-}
-
-function getInitials(name?: string): string {
-  if (!name) return "CH"
-  const parts = name.trim().split(/\s+/)
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  return name.slice(0, 2).toUpperCase()
-}
-
 export function ChatView({
   activeProvider,
   onBack,
   onSelectProvider,
+  onViewProvider,
   onGoToBuscar,
   username,
 }: {
   activeProvider?: Provider | null
   onBack?: () => void
   onSelectProvider?: (p: Provider) => void
+  onViewProvider?: (p: Provider) => void
   onGoToBuscar?: () => void
   username?: string
 }) {
@@ -130,7 +65,6 @@ export function ChatView({
   const [conversations, setConversations] = useState<Conversacion[]>([])
   const [input, setInput] = useState("")
   const [loading, setLoading] = useState(false)
-  const [imageFile, setImageFile] = useState<File | null>(null)
   const [imageBase64, setImageBase64] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -139,7 +73,6 @@ export function ChatView({
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    setImageFile(file)
     const reader = new FileReader()
     reader.onload = (event) => {
       setImageBase64(event.target?.result as string)
@@ -148,7 +81,6 @@ export function ChatView({
   }
 
   const removeImage = () => {
-    setImageFile(null)
     setImageBase64(null)
     if (fileInputRef.current) fileInputRef.current.value = ""
     if (cameraInputRef.current) cameraInputRef.current.value = ""
@@ -350,7 +282,7 @@ export function ChatView({
         localStorage.setItem(`${LOCAL_MSGS_PREFIX}${provider.id}`, JSON.stringify(nextMessages))
       } catch (e) {}
     }
-    saveConversationLocally(provider, clean || "📷 Foto enviada")
+    saveConversationLocally(provider, clean || "Foto adjunta")
 
     // Send to backend if available
     if (convId && convId > 0) {
@@ -372,13 +304,15 @@ export function ChatView({
   if (provider) {
     if (provider.isEmpresa || provider.chatDisabled) {
       return (
-        <div className="flex h-[calc(100dvh-120px)] flex-col bg-background">
+        <div className="flex flex-1 min-h-0 flex-col bg-background">
           <div className="flex items-center gap-3 border-b border-border bg-card px-4 py-3">
             <button
+              type="button"
+              aria-label="Volver a conversaciones"
               onClick={onBack}
-              className="p-1 -ml-1 text-muted-foreground transition hover:text-foreground"
+              className="flex size-11 sm:size-9 -ml-2 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <ArrowLeft className="size-5" />
+              <ArrowLeft className="size-5" aria-hidden="true" />
             </button>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -443,15 +377,17 @@ export function ChatView({
     const photoSrc = getProviderPhoto(provider.photo, provider.trade || provider.categoryName, provider.name)
 
     return (
-      <div className="flex h-[calc(100dvh-120px)] flex-col bg-background">
+      <div className="flex flex-1 min-h-0 flex-col bg-background">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border bg-card px-4 py-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              type="button"
+              aria-label="Volver a conversaciones"
               onClick={onBack}
-              className="p-1 -ml-1 text-muted-foreground transition hover:text-foreground"
+              className="flex size-11 sm:size-9 -ml-2 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <ArrowLeft className="size-5" />
+              <ArrowLeft className="size-5" aria-hidden="true" />
             </button>
             <div className="relative shrink-0">
               <img
@@ -475,23 +411,24 @@ export function ChatView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {provider.telefonoClean && (
               <a
                 href={`tel:${provider.telefonoClean}`}
-                className="flex size-9 items-center justify-center rounded-xl bg-muted text-muted-foreground hover:text-foreground transition"
+                aria-label="Llamar al especialista"
+                className="flex size-11 sm:size-9 items-center justify-center rounded-xl bg-muted text-muted-foreground hover:text-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 title="Llamar"
               >
-                <Phone className="size-4 text-primary" />
+                <Phone className="size-4 text-primary" aria-hidden="true" />
               </a>
             )}
             <button
               type="button"
-              onClick={() => onSelectProvider?.(provider)}
-              className="text-xs font-bold text-primary hover:underline hidden sm:inline-flex items-center gap-1"
+              onClick={() => (onViewProvider ? onViewProvider(provider) : onSelectProvider?.(provider))}
+              className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-bold text-primary hover:bg-primary/10 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <span>Ver ficha</span>
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-3" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -572,10 +509,11 @@ export function ChatView({
                 />
                 <button
                   type="button"
+                  aria-label="Quitar imagen adjunta"
                   onClick={removeImage}
-                  className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black transition"
+                  className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black transition focus-visible:outline-2 focus-visible:outline-white"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" aria-hidden="true" />
                 </button>
               </div>
               <span className="text-[10px] font-semibold text-muted-foreground mt-0.5 block">
@@ -599,9 +537,9 @@ export function ChatView({
               onClick={() => cameraInputRef.current?.click()}
               aria-label="Tomar foto en este instante"
               title="Tomar foto con la cámara ahora"
-              className="flex size-8 shrink-0 items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition active:scale-95"
+              className="flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <Camera className="size-4.5" />
+              <Camera className="size-4.5" aria-hidden="true" />
             </button>
 
             {/* Adjuntar foto de la galería */}
@@ -617,13 +555,13 @@ export function ChatView({
               onClick={() => fileInputRef.current?.click()}
               aria-label="Adjuntar foto de la galería"
               title="Adjuntar foto de la galería o archivos"
-              className={`flex size-8 shrink-0 items-center justify-center rounded-xl transition active:scale-95 ${
+              className={`flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 imageBase64
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
-              <Paperclip className="size-4.5" />
+              <Paperclip className="size-4.5" aria-hidden="true" />
             </button>
 
             <input
@@ -634,20 +572,21 @@ export function ChatView({
                 if (e.key === "Enter" && (input.trim() || imageBase64)) sendMessage()
               }}
               placeholder={`Escribe a ${provider.name}...`}
-              className="min-h-9 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground px-1"
+              className="min-h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground px-1"
             />
 
             <button
               type="button"
+              aria-label="Enviar mensaje"
               onClick={sendMessage}
               disabled={!input.trim() && !imageBase64}
-              className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition ${
+              className={`flex size-11 sm:size-9 shrink-0 items-center justify-center rounded-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 input.trim() || imageBase64
                   ? "bg-primary text-primary-foreground shadow-xs active:scale-95"
                   : "text-muted-foreground/40 bg-transparent cursor-not-allowed"
               }`}
             >
-              <Send className="size-4" />
+              <Send className="size-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -657,7 +596,7 @@ export function ChatView({
 
   // ── CONVERSATION LIST VIEW ────────────────────────────────────
   return (
-    <div className="flex h-[calc(100dvh-120px)] flex-col bg-background">
+    <div className="flex flex-1 min-h-0 flex-col bg-background">
       {/* Header */}
       <div className="border-b border-border bg-card px-4 py-3 flex items-center justify-between">
         <div>

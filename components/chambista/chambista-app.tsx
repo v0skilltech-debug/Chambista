@@ -3,10 +3,13 @@
 import { useState, useEffect, useCallback } from "react"
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
-import { Bell, MapPin, LogOut, Star, ShieldCheck, Heart, HelpCircle, Settings, Home, Search, MessageSquare, User, ChevronRight, Briefcase, ArrowLeft, Loader2, Lock, Download, RefreshCw, Key, FileText, CheckCircle2 } from "lucide-react"
+import { Bell, MapPin, LogOut, Star, ShieldCheck, Heart, HelpCircle, Settings, Home, Search, MessageSquare, User, ChevronRight, Briefcase, ArrowLeft, Loader2, Lock, Download, RefreshCw, Key, FileText, X, CheckCheck, Building2 } from "lucide-react"
 import type { Provider } from "@/lib/chambista-data"
+import { apiClient } from "@/lib/api/client"
 import { HomeScreen } from "./home-screen"
 import { MobileBottomNav } from "./mobile-bottom-nav"
+import { ChambistaLogo } from "@/components/chambista-logo"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 
@@ -18,8 +21,8 @@ function TabLoadingFallback() {
   )
 }
 
-const SearchView = dynamic(
-  () => import("./search-view").then((m) => m.SearchView),
+const AssistantChat = dynamic(
+  () => import("./assistant-chat").then((m) => m.AssistantChat),
   { ssr: false, loading: () => <TabLoadingFallback /> }
 )
 const EmpresasView = dynamic(
@@ -38,10 +41,6 @@ const OnboardingWizard = dynamic(
   () => import("@/components/onboarding/onboarding-wizard").then((m) => m.OnboardingWizard),
   { ssr: false, loading: () => <TabLoadingFallback /> }
 )
-const ProviderCard = dynamic(
-  () => import("./provider-card").then((m) => m.ProviderCard),
-  { ssr: false }
-)
 const ProviderDetail = dynamic(
   () => import("./provider-detail").then((m) => m.ProviderDetail),
   { ssr: false }
@@ -59,29 +58,36 @@ export function ChambistaApp() {
   const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["inicio"]))
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null)
   const [searchCategory, setSearchCategory] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState<string | null>(null)
   const [activeChatProvider, setActiveChatProvider] = useState<Provider | null>(null)
 
   const [hasRegisteredServices, setHasRegisteredServices] = useState<boolean>(false)
 
   const [userMode, setUserMode] = useState<"cliente" | "proveedor">("cliente")
   const [showEditWizard, setShowEditWizard] = useState(false)
+  const [showNotifs, setShowNotifs] = useState(false)
+  const [notifs, setNotifs] = useState<any[]>([])
+  const [loadingNotifs, setLoadingNotifs] = useState(false)
+  const [hasToken, setHasToken] = useState(false)
 
   useEffect(() => {
     const rol = localStorage.getItem("chambista_rol")
     const nombre = localStorage.getItem("chambista_nombre")
+    const token = localStorage.getItem("chambista_token")
     const registrado = localStorage.getItem("chambista_proveedor_registrado") === "true"
+    setHasToken(!!token)
 
     if (rol && nombre) {
       setUser({ name: nombre, rol })
-        if (rol === "proveedor" || registrado) {
-          setHasRegisteredServices(true)
-        }
-      } else {
-        localStorage.setItem("chambista_rol", "cliente")
-        localStorage.setItem("chambista_nombre", "Invitado")
-        setUser({ name: "Invitado", rol: "cliente" })
+      if (["proveedor", "trabajador", "independiente", "empresa"].includes(rol) || registrado) {
+        setHasRegisteredServices(true)
       }
-}, [])
+    } else {
+      localStorage.setItem("chambista_rol", "cliente")
+      localStorage.setItem("chambista_nombre", "Invitado")
+      setUser({ name: "Invitado", rol: "cliente" })
+    }
+  }, [])
 
 // Cross-tab storage listener to sync session between browser tabs
 useEffect(() => {
@@ -89,15 +95,17 @@ useEffect(() => {
       if (
         e.key === "chambista_rol" ||
         e.key === "chambista_nombre" ||
-        e.key === "chambista_proveedor_registrado"
+        e.key === "chambista_proveedor_registrado" ||
+        e.key === "chambista_token"
       ) {
         const r = localStorage.getItem("chambista_rol")
         const n = localStorage.getItem("chambista_nombre")
         const reg = localStorage.getItem("chambista_proveedor_registrado") === "true"
+        setHasToken(!!localStorage.getItem("chambista_token"))
         if (r && n) {
           setUser({ name: n, rol: r })
         }
-        if (r === "proveedor" || reg) {
+        if (["proveedor", "trabajador", "independiente", "empresa"].includes(r || "") || reg) {
           setHasRegisteredServices(true)
         }
       }
@@ -105,6 +113,35 @@ useEffect(() => {
     window.addEventListener("storage", handleStorageChange)
     return () => window.removeEventListener("storage", handleStorageChange)
   }, [])
+
+  const loadNotifications = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    setHasToken(!!token)
+    if (!token) {
+      setNotifs([])
+      return
+    }
+    setLoadingNotifs(true)
+    try {
+      const { data } = await apiClient.get("/notifications/")
+      if (Array.isArray(data)) setNotifs(data)
+    } catch {
+      // ignore fetch error on popover
+    } finally {
+      setLoadingNotifs(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (showNotifs) {
+      loadNotifications()
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") setShowNotifs(false)
+      }
+      window.addEventListener("keydown", onKey)
+      return () => window.removeEventListener("keydown", onKey)
+    }
+  }, [showNotifs, loadNotifications])
 
 const handleTabChange = useCallback((newTab: Tab) => {
   setSelectedProvider(null)
@@ -129,7 +166,14 @@ const handleTabChange = useCallback((newTab: Tab) => {
 }, [hasRegisteredServices])
 
 const goToCategory = useCallback((categoryId: string) => {
+  setSearchQuery(null)
   setSearchCategory(categoryId)
+  handleTabChange("buscar")
+}, [handleTabChange])
+
+const goToSearchQuery = useCallback((query: string) => {
+  setSearchCategory(null)
+  setSearchQuery(query)
   handleTabChange("buscar")
 }, [handleTabChange])
 
@@ -145,14 +189,10 @@ const handleMessageProvider = useCallback((provider: Provider) => {
   setTab("recordatorios")
 }, [])
 
-const renderProviderCard = useCallback(
-  (p: Provider) => <ProviderCard provider={p} onSelect={setSelectedProvider} />,
-  []
-)
-
 const navTabs = [
   { id: "inicio" as Tab, label: "Inicio", icon: Home },
   { id: "buscar" as Tab, label: "Buscar", icon: Search },
+  { id: "empresas" as Tab, label: "Empresas", icon: Building2 },
   {
     id: "servicios" as Tab,
     label: hasRegisteredServices ? "Proveedor" : "Mis servicios",
@@ -165,26 +205,24 @@ const navTabs = [
 const isChatTab = tab === "buscar" || tab === "recordatorios"
 
 return (
-  <div className={`flex flex-col bg-background ${isChatTab ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
+  <div className={`flex w-full max-w-full flex-col overflow-x-clip bg-background ${isChatTab ? "h-dvh overflow-y-hidden" : "min-h-dvh"}`}>
     {/* ─── Header ─── */}
-    <header className="shrink-0 z-20 flex items-center gap-4 border-b border-border bg-card/95 px-4 py-3 backdrop-blur lg:px-8">
+    <header className="shrink-0 z-20 flex w-full max-w-full items-center gap-2 sm:gap-4 border-b border-border bg-card/95 px-3 sm:px-4 py-2.5 sm:py-3 backdrop-blur-md lg:px-8 shadow-2xs">
       {/* Logo + user */}
-      <div className="flex items-center gap-3 flex-1">
-        <img
-          src="/logo-chambista-oficial.png"
-          alt="Chambista"
-          width={120}
-          height={32}
-          fetchPriority="high"
-          decoding="sync"
-          className="h-8 w-auto object-contain cursor-pointer"
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <button
+          type="button"
           onClick={() => handleTabChange("inicio")}
-        />
-        <div className="hidden sm:block border-l border-border pl-3">
-          <p className="text-xs text-muted-foreground leading-none">Hola, {user.name}</p>
+          aria-label="Ir al inicio"
+          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shrink-0"
+        >
+          <ChambistaLogo />
+        </button>
+        <div className="hidden sm:block border-l border-border pl-3 min-w-0">
+          <p className="text-xs text-muted-foreground leading-none truncate">Hola, {user.name}</p>
           <p className="flex items-center gap-1 text-sm font-semibold text-foreground mt-0.5">
-            <MapPin className="size-3 text-primary" />
-            Arequipa & Perú
+            <MapPin className="size-3 text-primary shrink-0" />
+            <span className="truncate">Arequipa & Perú</span>
           </p>
         </div>
       </div>
@@ -199,9 +237,9 @@ return (
               key={t.id}
               type="button"
               onClick={() => handleTabChange(t.id)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${active
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${active
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                 }`}
             >
               <Icon className="size-4" />
@@ -211,79 +249,178 @@ return (
         })}
       </nav>
 
-      {/* Right side: Instant Mode Switcher (Cliente <-> Proveedor) + Notifications */}
-      <div className="flex items-center gap-2">
-        <div className="flex items-center bg-muted/90 p-0.5 rounded-xl border border-border shadow-xs">
+      {/* Right side: Desktop Mode Switcher + Mobile location pill + Theme Toggle + Notifications */}
+      <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <span className="inline-flex sm:hidden items-center gap-1 rounded-lg bg-secondary px-2 py-1 text-[11px] font-semibold text-foreground border border-border">
+          <MapPin className="size-3 text-primary" aria-hidden="true" />
+          Arequipa
+        </span>
+
+        <ThemeToggle />
+
+        <div className="hidden lg:flex items-center bg-secondary p-0.5 rounded-lg border border-border">
           <button
             type="button"
+            aria-pressed={userMode === "cliente"}
             onClick={() => {
               setUserMode("cliente")
               if (tab === "servicios") handleTabChange("inicio")
             }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${userMode === "cliente"
-                ? "bg-card text-foreground shadow-xs"
+            className={`flex min-h-8 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${userMode === "cliente"
+                ? "bg-card text-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground"
               }`}
             title="Cambiar a Modo Cliente"
           >
-            <User className="size-3.5 text-primary" />
+            <User className="size-3.5 text-primary" aria-hidden="true" />
             <span>Cliente</span>
           </button>
           <button
             type="button"
+            aria-pressed={userMode === "proveedor"}
             onClick={() => {
               setUserMode("proveedor")
               handleTabChange("servicios")
             }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${userMode === "proveedor"
-                ? "bg-primary text-primary-foreground shadow-xs"
+            className={`flex min-h-8 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${userMode === "proveedor"
+                ? "bg-primary text-primary-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground"
               }`}
             title="Cambiar a Modo Proveedor"
           >
-            <Briefcase className="size-3.5" />
+            <Briefcase className="size-3.5" aria-hidden="true" />
             <span>Proveedor</span>
           </button>
         </div>
 
         <button
+          type="button"
           aria-label="Notificaciones"
-          className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground transition"
+          aria-expanded={showNotifs}
+          onClick={() => setShowNotifs((v) => !v)}
+          className="relative flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <Bell className="size-4" aria-hidden="true" />
-          <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-card" />
+          {hasToken && notifs.some((n) => !n.read) && (
+            <span className="absolute right-2 top-2 size-2 rounded-full bg-primary ring-2 ring-card" />
+          )}
         </button>
+
+        {showNotifs && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              aria-hidden="true"
+              onClick={() => setShowNotifs(false)}
+            />
+            <div
+              role="dialog"
+              aria-label="Notificaciones"
+              className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-border pb-2 mb-2">
+                <span className="text-sm font-bold text-foreground">Notificaciones</span>
+                <div className="flex items-center gap-1">
+                  {hasToken && notifs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await apiClient.patch("/notifications/mark-all-read", {})
+                          setNotifs((prev) => prev.map((n) => ({ ...n, read: true })))
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <CheckCheck className="size-3.5" aria-hidden="true" />
+                      Marcar leídas
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Cerrar notificaciones"
+                    onClick={() => setShowNotifs(false)}
+                    className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              {!hasToken ? (
+                <div className="py-3 text-center space-y-2.5">
+                  <p className="text-xs text-muted-foreground">
+                    Inicia sesión para recibir avisos de tus solicitudes y mensajes.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNotifs(false)
+                      router.push("/")
+                    }}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    Iniciar sesión
+                  </button>
+                </div>
+              ) : loadingNotifs ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">Cargando...</p>
+              ) : notifs.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">No tienes notificaciones nuevas.</p>
+              ) : (
+                <ul className="max-h-64 space-y-2 overflow-y-auto">
+                  {notifs.slice(0, 6).map((n: any) => (
+                    <li
+                      key={n.id}
+                      className={`rounded-xl border p-2.5 text-xs ${
+                        n.read
+                          ? "border-border/60 bg-background text-muted-foreground"
+                          : "border-primary/30 bg-primary/5 text-foreground"
+                      }`}
+                    >
+                      <p className="font-bold">{n.titulo}</p>
+                      <p className="mt-0.5 leading-snug">{n.contenido}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </header>
 
     {/* ─── Main ─── */}
     <main
-      className={`flex-1 min-h-0 flex flex-col ${isChatTab
-          ? "overflow-hidden pb-[96px] lg:pb-0"
-          : "overflow-y-auto pb-28 lg:pb-8"
+      className={`flex-1 min-h-0 w-full min-w-0 flex flex-col overflow-x-clip ${isChatTab
+          ? "overflow-y-hidden pb-[74px] lg:pb-0"
+          : "overflow-y-auto pb-24 lg:pb-8"
         }`}
     >
-      <div className={isChatTab ? "flex-1 min-h-0 flex flex-col w-full" : "mx-auto max-w-7xl w-full"}>
-        <div className={tab === "inicio" ? "block" : "hidden"}>
+      <div className={isChatTab ? "flex-1 min-h-0 flex flex-col w-full min-w-0" : "mx-auto max-w-7xl w-full min-w-0"}>
+        <div className={tab === "inicio" ? "block w-full min-w-0" : "hidden"}>
           <HomeScreen
             onSelectProvider={setSelectedProvider}
             onSelectCategory={goToCategory}
             onGoToEmpresas={() => handleTabChange("empresas")}
+            onGoToBuscar={() => handleTabChange("buscar")}
+            onSearchQuery={goToSearchQuery}
           />
         </div>
 
-        <div className={tab === "buscar" ? "flex-1 min-h-0 flex flex-col w-full" : "hidden"}>
+        <div className={tab === "buscar" ? "flex-1 min-h-0 flex flex-col w-full overflow-hidden" : "hidden"}>
           {visitedTabs.has("buscar") && (
-            <SearchView
+            <AssistantChat
               initialCategory={searchCategory}
-              onSelect={setSelectedProvider}
+              initialQuery={searchQuery}
+              onSelectProvider={setSelectedProvider}
               onMessageProvider={handleMessageProvider}
-              renderCard={renderProviderCard}
             />
           )}
         </div>
 
-        <div className={tab === "servicios" ? "block" : "hidden"}>
+        <div className={tab === "servicios" ? "block w-full min-w-0" : "hidden"}>
           {visitedTabs.has("servicios") && (
             hasRegisteredServices && !showEditWizard ? (
               <ProviderDashboardView
@@ -318,7 +455,7 @@ return (
           )}
         </div>
 
-        <div className={tab === "empresas" ? "block" : "hidden"}>
+        <div className={tab === "empresas" ? "block w-full min-w-0" : "hidden"}>
           {visitedTabs.has("empresas") && (
             <EmpresasView
               onSelectEmpresa={(empresa) => setSelectedProvider(empresa)}
@@ -333,22 +470,17 @@ return (
               activeProvider={activeChatProvider}
               onBack={() => setActiveChatProvider(null)}
               onSelectProvider={handleMessageProvider}
+              onViewProvider={setSelectedProvider}
               onGoToBuscar={() => handleTabChange("buscar")}
               username={user.name}
             />
           )}
         </div>
 
-        <div className={tab === "perfil" ? "block" : "hidden"}>
+        <div className={tab === "perfil" ? "block w-full min-w-0" : "hidden"}>
           {visitedTabs.has("perfil") && (
             <ProfileView
               user={user}
-              onLogout={() => {
-                localStorage.removeItem("chambista_token")
-                localStorage.removeItem("chambista_rol")
-                localStorage.removeItem("chambista_nombre")
-                router.replace("/")
-              }}
               onSelectProvider={setSelectedProvider}
               router={router}
             />
@@ -376,8 +508,7 @@ return (
 )
 }
 
-function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { name: string, rol: string }; onLogout: () => void; onSelectProvider?: (p: any) => void; router: any }) {
-  const isProvider = user.rol === "proveedor" || user.rol === "ambos"
+function ProfileView({ user, onSelectProvider, router }: { user: { name: string, rol: string }; onSelectProvider?: (p: any) => void; router: any }) {
   const [subView, setSubView] = useState<'menu' | 'favoritos' | 'reseñas' | 'privacidad'>('menu')
 
   // Favorites & Reviews states
@@ -385,8 +516,11 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
   const [clientReviews, setClientReviews] = useState<any[]>([])
   const [loadingFavs, setLoadingFavs] = useState(false)
   const [loadingReviews, setLoadingReviews] = useState(false)
+  const [confirmClearCache, setConfirmClearCache] = useState(false)
+  const [privacyFeedback, setPrivacyFeedback] = useState<string | null>(null)
 
   const handleExportData = () => {
+    setPrivacyFeedback(null)
     try {
       const dataToExport = {
         plataforma: "Chambista Perú",
@@ -409,17 +543,17 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-    } catch (e) {
-      alert("No se pudo generar la exportación de datos.")
+      setPrivacyFeedback("Copia de datos (.JSON) descargada correctamente.")
+    } catch {
+      setPrivacyFeedback("No se pudo generar la exportación de datos.")
     }
   }
 
   const handleClearLocalData = () => {
-    if (confirm("¿Deseas limpiar el historial de chats y caché local en este navegador? Tus datos de cuenta remota en el servidor no se eliminarán.")) {
-      localStorage.removeItem("chambista_conversations_cache")
-      localStorage.removeItem("chambista_favorites")
-      alert("Caché y datos locales eliminados correctamente.")
-    }
+    localStorage.removeItem("chambista_conversations_cache")
+    localStorage.removeItem("chambista_favorites")
+    setConfirmClearCache(false)
+    setPrivacyFeedback("Caché y datos locales eliminados correctamente.")
   }
 
   const menuItems = [
@@ -477,9 +611,13 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
   }
 
   const loadClientReviews = async () => {
-    setLoadingReviews(true)
     const token = localStorage.getItem("chambista_token")
-    if (!token) return
+    if (!token) {
+      setClientReviews([])
+      setLoadingReviews(false)
+      return
+    }
+    setLoadingReviews(true)
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
       const res = await fetch(`${apiBase}/api/clientes/reviews`, {
@@ -500,10 +638,12 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
       <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
         <div className="flex items-center gap-4">
           <button
+            type="button"
+            aria-label="Volver al perfil"
             onClick={() => setSubView('menu')}
-            className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
+            className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <ArrowLeft className="size-5" />
+            <ArrowLeft className="size-5" aria-hidden="true" />
           </button>
           <div>
             <h2 className="text-xl font-extrabold text-foreground">Profesionales favoritos</h2>
@@ -526,7 +666,7 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
                 onClick={() => {
                   onSelectProvider?.(p);
                 }}
-                className="flex items-center gap-3 rounded-2xl border border-border bg-white p-4 text-left shadow-sm hover:shadow-md hover:border-primary/30 active:scale-[0.98] transition-all"
+                className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left shadow-sm hover:shadow-md hover:border-primary/40 active:scale-[0.98] transition-all"
               >
                 <img src={p.photo} alt={p.name} className="size-12 rounded-xl object-cover" />
                 <div className="min-w-0 flex-1">
@@ -547,10 +687,12 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
       <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
         <div className="flex items-center gap-4">
           <button
+            type="button"
+            aria-label="Volver al perfil"
             onClick={() => setSubView('menu')}
-            className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
+            className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <ArrowLeft className="size-5" />
+            <ArrowLeft className="size-5" aria-hidden="true" />
           </button>
           <div>
             <h2 className="text-xl font-extrabold text-foreground">Mis reseñas</h2>
@@ -595,10 +737,12 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
         {/* Header */}
         <div className="flex items-center gap-4">
           <button
+            type="button"
+            aria-label="Volver al perfil"
             onClick={() => setSubView('menu')}
-            className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
+            className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <ArrowLeft className="size-5" />
+            <ArrowLeft className="size-5" aria-hidden="true" />
           </button>
           <div>
             <h2 className="text-xl font-extrabold text-foreground">Privacidad y Seguridad</h2>
@@ -680,8 +824,9 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
 
           <div className="space-y-2.5">
             <button
+              type="button"
               onClick={handleExportData}
-              className="flex w-full items-center justify-between rounded-xl border border-border bg-muted/40 px-4 py-3 text-left transition hover:bg-muted active:scale-[0.99]"
+              className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-border bg-muted/40 px-4 py-3 text-left transition hover:bg-muted active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <div className="flex items-center gap-3">
                 <Download className="size-4 text-primary shrink-0" />
@@ -693,19 +838,53 @@ function ProfileView({ user, onLogout, onSelectProvider, router }: { user: { nam
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>
 
-            <button
-              onClick={handleClearLocalData}
-              className="flex w-full items-center justify-between rounded-xl border border-border bg-muted/40 px-4 py-3 text-left transition hover:bg-muted active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-3">
-                <RefreshCw className="size-4 text-amber-600 shrink-0" />
-                <div>
-                  <p className="text-xs font-bold text-foreground">Limpiar caché y datos de este equipo</p>
-                  <p className="text-[11px] text-muted-foreground">Borra mensajes locales y temporales del navegador</p>
+            {confirmClearCache ? (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2.5">
+                <p className="text-xs font-semibold text-foreground">
+                  ¿Limpiar historial de chats y caché local en este navegador? Tus datos remotos en el servidor no se eliminarán.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClearLocalData}
+                    className="min-h-[44px] rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-amber-600"
+                  >
+                    Confirmar limpieza
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearCache(false)}
+                    className="min-h-[44px] rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    Cancelar
+                  </button>
                 </div>
               </div>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setPrivacyFeedback(null)
+                  setConfirmClearCache(true)
+                }}
+                className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-border bg-muted/40 px-4 py-3 text-left transition hover:bg-muted active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <div className="flex items-center gap-3">
+                  <RefreshCw className="size-4 text-amber-600 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold text-foreground">Limpiar caché y datos de este equipo</p>
+                    <p className="text-[11px] text-muted-foreground">Borra mensajes locales y temporales del navegador</p>
+                  </div>
+                </div>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </button>
+            )}
+
+            {privacyFeedback && (
+              <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {privacyFeedback}
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl bg-muted/60 p-3.5 text-xs text-muted-foreground space-y-1">
