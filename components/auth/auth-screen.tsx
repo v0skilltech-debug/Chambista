@@ -119,7 +119,7 @@ export function AuthScreen() {
     e.preventDefault()
     setLoginError('')
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/login`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -174,7 +174,7 @@ export function AuthScreen() {
 
     setRegLoading(true)
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/register`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -197,7 +197,7 @@ export function AuthScreen() {
       }
 
       // Auto-login
-      const loginRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/login`, {
+      const loginRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: regEmail.trim().toLowerCase(), password: regPassword }),
@@ -408,7 +408,7 @@ export function AuthScreen() {
                       onBlur={async () => {
                         if (email && email.includes('@')) {
                           try {
-                            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/check-email?email=${encodeURIComponent(email)}`)
+                            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/auth/check-email?email=${encodeURIComponent(email)}`)
                             const data = await res.json()
                             if (!data.exists) setEmailHint('Este correo no está registrado. ¿Quieres crear una cuenta?')
                             else setEmailHint('')

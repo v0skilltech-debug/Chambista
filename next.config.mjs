@@ -2,6 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   compress: true,
+  skipTrailingSlashRedirect: true, // keep FastAPI's trailing-slash routes (/api/providers/) intact through the proxy
   poweredByHeader: false,
   typescript: {
     ignoreBuildErrors: false,
@@ -15,6 +16,12 @@ const nextConfig = {
       '@tanstack/react-query',
       '@base-ui/react',
     ],
+  },
+  // Same-origin proxy: the browser calls /api/* on this site and Next forwards
+  // it to the backend (use the Railway private URL, e.g. http://backend.railway.internal:8000).
+  async rewrites() {
+    const backend = (process.env.BACKEND_INTERNAL_URL || 'http://localhost:8000').replace(/\/$/, '')
+    return [{ source: '/api/:path*', destination: `${backend}/api/:path*` }]
   },
   async headers() {
     return [

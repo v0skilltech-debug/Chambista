@@ -22,7 +22,7 @@ import { getProviderPhoto, getTradeIcon } from "@/lib/provider-ui"
 
 const API = process.env.NEXT_PUBLIC_API_URL
   ? `${process.env.NEXT_PUBLIC_API_URL}/api/chat`
-  : "http://localhost:8000/api/chat"
+  : "/api/chat"
 
 type Mensaje = {
   id: string
