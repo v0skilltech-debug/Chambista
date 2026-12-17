@@ -69,13 +69,33 @@ export function ChambistaApp() {
   const [notifs, setNotifs] = useState<any[]>([])
   const [loadingNotifs, setLoadingNotifs] = useState(false)
   const [hasToken, setHasToken] = useState(false)
+  const [pendingConfirmBooking, setPendingConfirmBooking] = useState<any | null>(null)
+  const [profileInitialSubView, setProfileInitialSubView] = useState<'menu' | 'reservas' | 'favoritos' | 'reseñas' | 'privacidad' | 'config' | 'ayuda'>('menu')
+  const [userLocationLabel, setUserLocationLabel] = useState<string>("Arequipa")
 
   useEffect(() => {
     const rol = localStorage.getItem("chambista_rol")
     const nombre = localStorage.getItem("chambista_nombre")
     const token = localStorage.getItem("chambista_token")
+    const pending = localStorage.getItem("chambista_onboarding_pending")
     const registrado = localStorage.getItem("chambista_proveedor_registrado") === "true"
     setHasToken(!!token)
+
+    if (token && pending === "cliente") {
+      router.push("/onboarding-cliente?completar=1")
+      return
+    }
+    if (token && pending === "proveedor") {
+      router.push("/onboarding")
+      return
+    }
+
+    const storedLoc =
+      localStorage.getItem("chambista_provincia_default") ||
+      localStorage.getItem("chambista_distrito_default")
+    if (storedLoc) {
+      setUserLocationLabel(storedLoc)
+    }
 
     if (rol && nombre) {
       setUser({ name: nombre, rol })
@@ -87,7 +107,45 @@ export function ChambistaApp() {
       localStorage.setItem("chambista_nombre", "Invitado")
       setUser({ name: "Invitado", rol: "cliente" })
     }
-  }, [])
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search)
+      const qTab = params.get("tab")
+      if (qTab === "chats" || qTab === "recordatorios") {
+        setVisitedTabs((prev) => new Set(prev).add("recordatorios"))
+        setTab("recordatorios")
+      } else if (qTab === "buscar") {
+        setVisitedTabs((prev) => new Set(prev).add("buscar"))
+        setTab("buscar")
+      }
+    }
+
+    if (token) {
+      apiClient
+        .get("/clientes/perfil")
+        .then((res) => {
+          const p = res.data
+          const loc = p?.provincia || p?.ciudad || p?.distrito
+          if (loc) {
+            setUserLocationLabel(loc)
+            localStorage.setItem("chambista_provincia_default", loc)
+          }
+        })
+        .catch(() => {})
+
+      apiClient
+        .get("/bookings/")
+        .then((res) => {
+          if (Array.isArray(res.data)) {
+            const pendingB = res.data.find((b: any) =>
+              ["pendiente_confirmacion", "iniciado"].includes((b.estado || "").toLowerCase())
+            )
+            setPendingConfirmBooking(pendingB || null)
+          }
+        })
+        .catch(() => {})
+    }
+  }, [router])
 
 // Cross-tab storage listener to sync session between browser tabs
 useEffect(() => {
@@ -222,7 +280,7 @@ return (
           <p className="text-xs text-muted-foreground leading-none truncate">Hola, {user.name}</p>
           <p className="flex items-center gap-1 text-sm font-semibold text-foreground mt-0.5">
             <MapPin className="size-3 text-primary shrink-0" />
-            <span className="truncate">Arequipa & Perú</span>
+            <span className="truncate">{userLocationLabel} & Perú</span>
           </p>
         </div>
       </div>
@@ -253,7 +311,7 @@ return (
       <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
         <span className="inline-flex sm:hidden items-center gap-1 rounded-lg bg-secondary px-2 py-1 text-[11px] font-semibold text-foreground border border-border">
           <MapPin className="size-3 text-primary" aria-hidden="true" />
-          Arequipa
+          {userLocationLabel}
         </span>
 
         <ThemeToggle />
@@ -400,12 +458,35 @@ return (
     >
       <div className={isChatTab ? "flex-1 min-h-0 flex flex-col w-full min-w-0" : "mx-auto max-w-7xl w-full min-w-0"}>
         <div className={tab === "inicio" ? "block w-full min-w-0" : "hidden"}>
+          {pendingConfirmBooking && (
+            <div className="mx-3.5 sm:mx-4 lg:mx-8 mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs sm:text-sm font-extrabold text-foreground">
+                  ¿{pendingConfirmBooking.provider_nombre || "Tu técnico"} ya terminó tu servicio de {pendingConfirmBooking.servicio || "hogar"}?
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Confirma que el trabajo quedó listo y deja tu calificación en 1 minuto.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileInitialSubView("reservas")
+                  handleTabChange("perfil")
+                }}
+                className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition active:scale-95"
+              >
+                Confirmar y calificar
+              </button>
+            </div>
+          )}
           <HomeScreen
             onSelectProvider={setSelectedProvider}
             onSelectCategory={goToCategory}
             onGoToEmpresas={() => handleTabChange("empresas")}
             onGoToBuscar={() => handleTabChange("buscar")}
             onSearchQuery={goToSearchQuery}
+            locationLabel={userLocationLabel}
           />
         </div>
 
@@ -481,6 +562,8 @@ return (
           {visitedTabs.has("perfil") && (
             <ProfileView
               user={user}
+              initialSubView={profileInitialSubView}
+              onLocationChange={(loc) => setUserLocationLabel(loc)}
               onSelectProvider={setSelectedProvider}
               router={router}
             />
@@ -508,14 +591,41 @@ return (
 )
 }
 
-function ProfileView({ user, onSelectProvider, router }: { user: { name: string, rol: string }; onSelectProvider?: (p: any) => void; router: any }) {
-  const [subView, setSubView] = useState<'menu' | 'favoritos' | 'reseñas' | 'privacidad'>('menu')
+function ProfileView({
+  user,
+  initialSubView = 'menu',
+  onLocationChange,
+  onSelectProvider,
+  router,
+}: {
+  user: { name: string, rol: string }
+  initialSubView?: 'menu' | 'reservas' | 'favoritos' | 'reseñas' | 'privacidad' | 'config' | 'ayuda'
+  onLocationChange?: (loc: string) => void
+  onSelectProvider?: (p: any) => void
+  router: any
+}) {
+  const [subView, setSubView] = useState<'menu' | 'reservas' | 'favoritos' | 'reseñas' | 'privacidad' | 'config' | 'ayuda'>(initialSubView)
+  const [defaultDistrict, setDefaultDistrict] = useState<string>(() =>
+    typeof window !== "undefined" ? localStorage.getItem("chambista_distrito_default") || "Arequipa" : "Arequipa"
+  )
+  const [configSaved, setConfigSaved] = useState(false)
 
-  // Favorites & Reviews states
+  useEffect(() => {
+    setSubView(initialSubView)
+  }, [initialSubView])
+
+  // Favorites, Bookings & Reviews states
   const [favoriteProviders, setFavoriteProviders] = useState<any[]>([])
+  const [clientBookings, setClientBookings] = useState<any[]>([])
   const [clientReviews, setClientReviews] = useState<any[]>([])
   const [loadingFavs, setLoadingFavs] = useState(false)
+  const [loadingBookings, setLoadingBookings] = useState(false)
   const [loadingReviews, setLoadingReviews] = useState(false)
+  const [bookingActionId, setBookingActionId] = useState<number | null>(null)
+  const [bookingFeedback, setBookingFeedback] = useState<string | null>(null)
+  const [reviewingBookingId, setReviewingBookingId] = useState<number | null>(null)
+  const [reviewRating, setReviewRating] = useState<number>(5)
+  const [reviewText, setReviewText] = useState<string>("")
   const [confirmClearCache, setConfirmClearCache] = useState(false)
   const [privacyFeedback, setPrivacyFeedback] = useState<string | null>(null)
 
@@ -557,21 +667,90 @@ function ProfileView({ user, onSelectProvider, router }: { user: { name: string,
   }
 
   const menuItems = [
+    { icon: Briefcase, label: "Mis solicitudes", sub: "Confirma trabajos completados y califica", action: () => setSubView('reservas') },
     { icon: Heart, label: "Profesionales guardados", sub: "Tus favoritos", action: () => setSubView('favoritos') },
     { icon: Star, label: "Mis reseñas", sub: "Valora tus servicios", action: () => setSubView('reseñas') },
+    { icon: Settings, label: "Configuración", sub: "Distrito favorito y apariencia", action: () => setSubView('config') },
     { icon: ShieldCheck, label: "Privacidad y Seguridad", sub: "Cifrado y Ley N° 29733 (ARCO)", action: () => setSubView('privacidad') },
-    { icon: Settings, label: "Configuración", sub: "Cuenta y privacidad", action: () => setSubView('privacidad') },
-    { icon: HelpCircle, label: "Ayuda y soporte", sub: "Centro de ayuda y atención", action: () => window.open("https://wa.me/51954123456?text=Hola%20Chambista,%20necesito%20ayuda%20con%20la%20plataforma", "_blank") },
+    { icon: HelpCircle, label: "Ayuda y soporte", sub: "Preguntas frecuentes y contacto", action: () => setSubView('ayuda') },
   ]
 
-  // Load favorites or reviews when subview changes
+  // Load favorites, bookings or reviews when subview changes
   useEffect(() => {
     if (subView === 'favoritos') {
       loadFavorites();
+    } else if (subView === 'reservas') {
+      loadClientBookings();
+      loadClientReviews();
     } else if (subView === 'reseñas') {
       loadClientReviews();
     }
   }, [subView]);
+
+  const loadClientBookings = async () => {
+    const token = localStorage.getItem("chambista_token")
+    if (!token) {
+      setClientBookings([])
+      setLoadingBookings(false)
+      return
+    }
+    setLoadingBookings(true)
+    setBookingFeedback(null)
+    try {
+      const { data } = await apiClient.get("/bookings/")
+      if (Array.isArray(data)) {
+        setClientBookings(data)
+      }
+    } catch (e) {
+      console.error("Error cargando reservas:", e)
+    } finally {
+      setLoadingBookings(false)
+    }
+  }
+
+  const handleClientBookingState = async (bookingId: number, targetState: "completada" | "cancelada") => {
+    setBookingActionId(bookingId)
+    setBookingFeedback(null)
+    try {
+      await apiClient.patch(`/bookings/${bookingId}?estado=${encodeURIComponent(targetState)}`, {})
+      setClientBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, estado: targetState } : b))
+      )
+      setBookingFeedback(
+        targetState === "completada"
+          ? "¡Trabajo confirmado como completado! Ya puedes dejar tu reseña."
+          : "Solicitud cancelada correctamente."
+      )
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail
+      setBookingFeedback(typeof detail === "string" ? detail : "No se pudo actualizar la solicitud.")
+    } finally {
+      setBookingActionId(null)
+    }
+  }
+
+  const handleSubmitReview = async (booking: any) => {
+    setBookingActionId(booking.id)
+    setBookingFeedback(null)
+    try {
+      const { data } = await apiClient.post("/reviews/", {
+        booking_id: booking.id,
+        provider_id: booking.provider_id,
+        rating: reviewRating,
+        texto: reviewText.trim() || "Excelente servicio.",
+      })
+      setClientReviews((prev) => [...prev, data])
+      setReviewingBookingId(null)
+      setReviewText("")
+      setReviewRating(5)
+      setBookingFeedback("¡Gracias! Tu reseña ha sido publicada.")
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail
+      setBookingFeedback(typeof detail === "string" ? detail : "No se pudo publicar la reseña.")
+    } finally {
+      setBookingActionId(null)
+    }
+  }
 
   const loadFavorites = async () => {
     setLoadingFavs(true)
@@ -631,6 +810,328 @@ function ProfileView({ user, onSelectProvider, router }: { user: { name: string,
     } finally {
       setLoadingReviews(false)
     }
+  }
+
+  if (subView === 'reservas') {
+    const reviewedBookingIds = new Set(clientReviews.map((r: any) => r.booking_id))
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            aria-label="Volver al perfil"
+            onClick={() => setSubView('menu')}
+            className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </button>
+          <div>
+            <h2 className="text-xl font-extrabold text-foreground">Mis solicitudes</h2>
+            <p className="text-xs text-muted-foreground">Seguimiento, confirmación de trabajos y reseñas</p>
+          </div>
+        </div>
+
+        {bookingFeedback && (
+          <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs font-semibold text-foreground">
+            {bookingFeedback}
+          </div>
+        )}
+
+        {loadingBookings ? (
+          <div className="flex justify-center py-8"><Loader2 className="size-8 text-primary animate-spin" /></div>
+        ) : clientBookings.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-muted-foreground text-sm flex flex-col items-center gap-3">
+            <Briefcase className="size-10 text-muted-foreground/50" />
+            <p>No tienes solicitudes registradas todavía.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {clientBookings.map((b: any) => {
+              const est = (b.estado || "nueva").toLowerCase()
+              const canConfirmDone = ["programada", "en camino", "iniciado", "pendiente_confirmacion"].includes(est)
+              const canCancel = ["nueva", "pendiente"].includes(est)
+              const canReview = est === "completada" && !reviewedBookingIds.has(b.id)
+              const alreadyReviewed = reviewedBookingIds.has(b.id)
+              const isTerminalNegative = est === "cancelada" || est === "rechazada"
+              const stepIndex =
+                est === "completada"
+                  ? 4
+                  : ["en camino", "iniciado", "pendiente_confirmacion"].includes(est)
+                    ? 3
+                    : est === "programada"
+                      ? 2
+                      : 1
+              const friendlyLabel: Record<string, string> = {
+                nueva: "Enviada",
+                pendiente: "Pendiente",
+                programada: "Confirmada",
+                "en camino": "En camino",
+                iniciado: "Trabajando",
+                pendiente_confirmacion: "Por confirmar",
+                completada: "Completada",
+                cancelada: "Cancelada",
+                rechazada: "Rechazada",
+              }
+
+              return (
+                <Card key={b.id} className="p-4 border-border/60 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-foreground">{b.servicio || "Servicio"}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Técnico: <span className="font-semibold text-foreground">{b.provider_nombre || `#${b.provider_id}`}</span>
+                      </p>
+                    </div>
+                    <Badge variant="outline">{friendlyLabel[est] || b.estado}</Badge>
+                  </div>
+
+                  {!isTerminalNegative && (
+                    <div className="space-y-1.5 pt-0.5">
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {["Enviada", "Confirmada", "En trabajo", "Listo"].map((label, idx) => {
+                          const done = idx + 1 <= stepIndex
+                          return (
+                            <div key={label} className="space-y-1">
+                              <div className={`h-1.5 rounded-full ${done ? "bg-emerald-500" : "bg-muted"}`} />
+                              <p className={`text-[10px] font-semibold ${done ? "text-foreground" : "text-muted-foreground"}`}>
+                                {label}
+                              </p>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-xs text-muted-foreground space-y-0.5">
+                    {b.fecha && <p>Fecha: {b.fecha} {b.hora ? `· ${b.hora}` : ""}</p>}
+                    {b.direccion && <p>Dirección: {b.direccion}</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {canConfirmDone && (
+                      <button
+                        type="button"
+                        disabled={bookingActionId === b.id}
+                        onClick={() => handleClientBookingState(b.id, "completada")}
+                        className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {bookingActionId === b.id ? "Guardando..." : "Confirmar trabajo completado"}
+                      </button>
+                    )}
+                    {canCancel && (
+                      <button
+                        type="button"
+                        disabled={bookingActionId === b.id}
+                        onClick={() => handleClientBookingState(b.id, "cancelada")}
+                        className="rounded-xl border border-border px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                    {canReview && reviewingBookingId !== b.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewingBookingId(b.id)
+                          setReviewRating(5)
+                          setReviewText("")
+                        }}
+                        className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+                      >
+                        Dejar reseña
+                      </button>
+                    )}
+                    {(est === "completada" || isTerminalNegative) && onSelectProvider && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectProvider({
+                            id: String(b.provider_id),
+                            name: b.provider_nombre || `Técnico #${b.provider_id}`,
+                            trade: b.servicio || "Servicio del hogar",
+                            categoryName: b.servicio || "Servicio del hogar",
+                            rating: 4.9,
+                            reviews: 1,
+                            zone: b.direccion || "Perú",
+                            priceFrom: b.precio_estimado || 50,
+                          })
+                        }
+                        className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-muted"
+                      >
+                        Volver a contratar
+                      </button>
+                    )}
+                    {alreadyReviewed && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                        <Star className="size-3.5 fill-emerald-600" /> Ya calificado
+                      </span>
+                    )}
+                  </div>
+
+                  {reviewingBookingId === b.id && (
+                    <div className="mt-2 rounded-xl border border-border bg-muted/40 p-3 space-y-2.5">
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            aria-label={`${star} estrellas`}
+                            className="p-0.5"
+                          >
+                            <Star className={`size-5 ${star <= reviewRating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`} />
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={reviewText}
+                        onChange={(e) => setReviewText(e.target.value)}
+                        placeholder="Cuéntanos cómo fue el servicio..."
+                        className="w-full rounded-lg border border-input bg-card p-2 text-xs text-foreground outline-none"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={bookingActionId === b.id}
+                          onClick={() => handleSubmitReview(b)}
+                          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
+                        >
+                          Enviar reseña
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReviewingBookingId(null)}
+                          className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  if (subView === 'config') {
+    const districts = ["Arequipa", "Cayma", "Yanahuara", "Cerro Colorado", "Miraflores", "San Isidro", "Surco", "San Borja", "Cusco", "Trujillo", "Piura"]
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            aria-label="Volver al perfil"
+            onClick={() => setSubView('menu')}
+            className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </button>
+          <div>
+            <h2 className="text-xl font-extrabold text-foreground">Configuración</h2>
+            <p className="text-xs text-muted-foreground">Tu zona predeterminada y apariencia</p>
+          </div>
+        </div>
+
+        <Card className="p-5 border-border/60 space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="default-district-select" className="text-sm font-bold text-foreground block">
+              Distrito o ciudad predeterminada
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Lo usaremos como referencia rápida al buscar técnicos cercanos.
+            </p>
+            <select
+              id="default-district-select"
+              value={defaultDistrict}
+              onChange={(e) => {
+                setDefaultDistrict(e.target.value)
+                setConfigSaved(false)
+              }}
+              className="mt-1 flex h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
+            >
+              {districts.map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-border/60">
+            <div>
+              <p className="text-sm font-bold text-foreground">Tema de pantalla</p>
+              <p className="text-xs text-muted-foreground">Alterna entre modo claro y oscuro</p>
+            </div>
+            <ThemeToggle />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              localStorage.setItem("chambista_distrito_default", defaultDistrict)
+              localStorage.setItem("chambista_provincia_default", defaultDistrict)
+              onLocationChange?.(defaultDistrict)
+              setConfigSaved(true)
+            }}
+            className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/90 transition"
+          >
+            Guardar preferencias
+          </button>
+          {configSaved && (
+            <p className="text-xs font-semibold text-emerald-600 text-center">
+              Preferencias guardadas correctamente.
+            </p>
+          )}
+        </Card>
+      </div>
+    )
+  }
+
+  if (subView === 'ayuda') {
+    const faqs = [
+      { q: "¿Cómo se paga el servicio?", a: "Coordinas el presupuesto y pagas directamente al técnico al finalizar el trabajo, en efectivo o por el medio que acuerden." },
+      { q: "¿Qué hago si el técnico no puede asistir?", a: "Puedes cancelar tu solicitud desde 'Mis solicitudes' si aún está pendiente, o escribirle directo por el chat para reprogramar." },
+      { q: "¿Cómo confirmo que el trabajo terminó?", a: "Cuando el técnico finalice, entra a 'Mis solicitudes' y toca 'Confirmar trabajo completado' para dejar tu reseña." },
+      { q: "¿Los técnicos están verificados?", a: "Sí, cada especialista registra su documento de identidad y puedes revisar sus reseñas reales antes de reservar." },
+    ]
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-6 flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            aria-label="Volver al perfil"
+            onClick={() => setSubView('menu')}
+            className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </button>
+          <div>
+            <h2 className="text-xl font-extrabold text-foreground">Ayuda y soporte</h2>
+            <p className="text-xs text-muted-foreground">Respuestas rápidas y atención directa</p>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {faqs.map((item) => (
+            <Card key={item.q} className="p-4 border-border/60 space-y-1">
+              <p className="text-sm font-bold text-foreground">{item.q}</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">{item.a}</p>
+            </Card>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => window.open("https://wa.me/51954123456?text=Hola%20Chambista,%20necesito%20ayuda%20con%20la%20plataforma", "_blank")}
+          className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-700 transition"
+        >
+          Escribir al soporte por WhatsApp
+        </button>
+      </div>
+    )
   }
 
   if (subView === 'favoritos') {
@@ -940,9 +1441,17 @@ function ProfileView({ user, onSelectProvider, router }: { user: { name: string,
       {/* Logout */}
       <button
         onClick={() => {
-          localStorage.removeItem("chambista_token")
-          localStorage.removeItem("chambista_rol")
-          localStorage.removeItem("chambista_nombre")
+          ;[
+            "chambista_token",
+            "chambista_rol",
+            "chambista_nombre",
+            "chambista_proveedor_datos",
+            "chambista_proveedor_registrado",
+            "chambista_onboarding_draft",
+            "chambista_onboarding_pending",
+            "chambista_conversations_cache",
+            "chambista_favorites",
+          ].forEach((k) => localStorage.removeItem(k))
           router.replace("/")
         }}
         className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3.5 text-sm font-bold text-destructive transition hover:bg-destructive/5 active:scale-[0.99]"

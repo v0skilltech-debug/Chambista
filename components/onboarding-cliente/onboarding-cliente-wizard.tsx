@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Home, MapPin, Star, AlertCircle } from 'lucide-react'
 import { ChambistaLogo } from '@/components/chambista-logo'
@@ -30,11 +30,23 @@ const PASOS_CLIENTE = [
 
 export function OnboardingClienteWizard() {
   const router = useRouter()
+  const [hasExistingAccount, setHasExistingAccount] = useState(false)
   const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const token = localStorage.getItem('chambista_token')
+    if (params.get('completar') === '1' || !!token) {
+      setHasExistingAccount(true)
+      setStep(1)
+    }
+  }, [])
   const [data, setData] = useState<ClienteData>({
     nombre: '',
     email: '',
@@ -79,7 +91,12 @@ export function OnboardingClienteWizard() {
     return score;
   };
 
-  const isPasswordSecure = data.password.length >= 6;
+  const isPasswordSecure =
+    data.password.length >= 8 &&
+    /[A-Z]/.test(data.password) &&
+    /[a-z]/.test(data.password) &&
+    /[0-9]/.test(data.password) &&
+    data.password === confirmPassword
 
   function isValid(): boolean {
     switch (step) {
@@ -95,40 +112,44 @@ export function OnboardingClienteWizard() {
   async function handleFinish() {
     setLoading(true)
     try {
-      // 1. Register
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombre: data.nombre,
-          email: data.email,
-          password: data.password,
-          rol: 'cliente',
-        }),
-      })
-      if (!res.ok) {
-        const d = await res.json()
-        const msg = typeof d.detail === 'string' ? d.detail : (Array.isArray(d.detail) ? d.detail[0].msg : 'Error al registrar')
-        setFormError(msg)
-        setLoading(false)
-        return
+      let token = typeof window !== 'undefined' ? localStorage.getItem('chambista_token') : null
+
+      if (!hasExistingAccount || !token) {
+        // 1. Register
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nombre: data.nombre,
+            email: data.email,
+            password: data.password,
+            rol: 'cliente',
+          }),
+        })
+        if (!res.ok) {
+          const d = await res.json()
+          const msg = typeof d.detail === 'string' ? d.detail : (Array.isArray(d.detail) ? d.detail[0].msg : 'Error al registrar')
+          setFormError(msg)
+          setLoading(false)
+          return
+        }
+
+        // 2. Auto-login
+        const lr = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: data.email, password: data.password }),
+        })
+        if (lr.ok) {
+          const ld = await lr.json()
+          localStorage.setItem('chambista_token', ld.access_token)
+          localStorage.setItem('chambista_rol', ld.rol)
+          localStorage.setItem('chambista_nombre', ld.nombre || data.nombre)
+          token = ld.access_token
+        }
       }
 
-      // 2. Auto-login
-      const lr = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: data.email, password: data.password }),
-      })
-      if (lr.ok) {
-        const ld = await lr.json()
-        localStorage.setItem('chambista_token', ld.access_token)
-        localStorage.setItem('chambista_rol', ld.rol)
-        localStorage.setItem('chambista_nombre', ld.nombre || data.nombre)
-      }
-
-      // 3. Save client profile
-      const token = localStorage.getItem('chambista_token')
+      // 3. Save client profile (ubicación + servicios frecuentes)
       if (token) {
         await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/clientes/perfil`, {
           method: 'POST',
@@ -144,6 +165,15 @@ export function OnboardingClienteWizard() {
             servicios_frecuentes: data.serviciosFrecuentes.join(','),
           }),
         }).catch(() => { /* Non-critical */ })
+      }
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('chambista_onboarding_pending')
+        if (data.provincia || data.ciudad) {
+          localStorage.setItem('chambista_provincia_default', data.provincia || data.ciudad)
+        }
+        if (data.distrito) {
+          localStorage.setItem('chambista_distrito_default', data.distrito)
+        }
       }
 
       router.push('/cliente')
@@ -193,12 +223,15 @@ export function OnboardingClienteWizard() {
   }
 
   function back() {
+    if (hasExistingAccount && step <= 1) { router.push('/cliente'); return }
     if (step === 0) { router.push('/'); return }
     setStep((s) => s - 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const progress = ((step + 1) / PASOS_CLIENTE.length) * 100
+  const visibleSteps = hasExistingAccount ? PASOS_CLIENTE.slice(1) : PASOS_CLIENTE
+  const visibleIndex = hasExistingAccount ? Math.max(0, step - 1) : step
+  const progress = ((visibleIndex + 1) / visibleSteps.length) * 100
 
   return (
     <div className="min-h-dvh bg-background">
@@ -209,7 +242,7 @@ export function OnboardingClienteWizard() {
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-foreground">
-              Paso {step + 1} de {PASOS_CLIENTE.length}
+              Paso {visibleIndex + 1} de {visibleSteps.length}
             </span>
           </div>
         </div>
@@ -222,20 +255,20 @@ export function OnboardingClienteWizard() {
       <main className="mx-auto max-w-xl px-4 py-8 pb-28">
         {/* Step pills */}
         <ol className="mb-6 flex flex-wrap gap-2">
-          {PASOS_CLIENTE.map((p, i) => {
+          {visibleSteps.map((p, i) => {
             const Icon = p.icon
             return (
               <li
                 key={p.id}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
-                  i === step
+                  i === visibleIndex
                     ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                    : i < step
+                    : i < visibleIndex
                       ? 'border-success/30 bg-success/10 text-success'
                       : 'border-border bg-card text-muted-foreground'
                 }`}
               >
-                {i < step ? <Check className="size-3.5 stroke-[3]" /> : <Icon className="size-3.5" />}
+                {i < visibleIndex ? <Check className="size-3.5 stroke-[3]" /> : <Icon className="size-3.5" />}
                 <span>{p.titulo}</span>
               </li>
             )
@@ -329,17 +362,30 @@ export function OnboardingClienteWizard() {
                   {getPasswordStrength() === 4 && 'Contraseña fuerte y segura'}
                 </p>
                 <ul className="text-xs space-y-1 text-muted-foreground mt-2 font-medium">
-                  <li className={`flex items-center gap-1.5 ${data.password.length >= 6 ? 'text-success' : 'text-destructive'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> Mínimo 6 caracteres
+                  <li className={`flex items-center gap-1.5 ${data.password.length >= 8 ? 'text-success' : 'text-destructive'}`}>
+                    <span className="size-1.5 rounded-full bg-current" /> Mínimo 8 caracteres
                   </li>
-                  <li className={`flex items-center gap-1.5 ${data.password.length >= 8 ? 'text-success' : 'text-muted-foreground'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> 8+ caracteres (Recomendado)
+                  <li className={`flex items-center gap-1.5 ${(/[A-Z]/.test(data.password) && /[a-z]/.test(data.password)) ? 'text-success' : 'text-muted-foreground'}`}>
+                    <span className="size-1.5 rounded-full bg-current" /> Mayúscula y minúscula
                   </li>
-                  <li className={`flex items-center gap-1.5 ${(/[A-Z]/.test(data.password) && /[0-9]/.test(data.password)) ? 'text-success' : 'text-muted-foreground'}`}>
-                    <span className="size-1.5 rounded-full bg-current" /> Letras y números (Recomendado)
+                  <li className={`flex items-center gap-1.5 ${/[0-9]/.test(data.password) ? 'text-success' : 'text-muted-foreground'}`}>
+                    <span className="size-1.5 rounded-full bg-current" /> Al menos 1 número
                   </li>
                 </ul>
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cl-pass-confirm">Confirmar contraseña *</Label>
+              <Input
+                id="cl-pass-confirm"
+                type={showPass ? 'text' : 'password'}
+                placeholder="Repite tu contraseña"
+                value={confirmPassword}
+                onChange={(e) => { setConfirmPassword(e.target.value); setFormError(null) }}
+              />
+              {confirmPassword.length > 0 && data.password !== confirmPassword && (
+                <p className="text-xs text-destructive font-medium">Las contraseñas no coinciden.</p>
+              )}
             </div>
           </div>
         )}

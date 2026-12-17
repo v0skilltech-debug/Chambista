@@ -211,6 +211,7 @@ def run_deterministic_tests(runner: SuiteRunner):
         )
 
         for kw_prompt, expected_cat in [
+            ("Tengo un problema con mi foco", "electricidad"),
             ("Necesito podar el grass del jardin", "jardineria"),
             ("Instalar extractor de aire y ducto", "ventilacion"),
             ("Reparar puerta de melamina y bisagras", "carpinteria"),

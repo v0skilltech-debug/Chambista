@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
+from migrate_db import run_migration
 from routers import auth, ai, conversations, clientes, providers, search, bookings, reviews, payments, notifications, dashboard
 
-Base.metadata.create_all(bind=engine)
+run_migration()
 
 app = FastAPI(title="Chambista API Modular")
 

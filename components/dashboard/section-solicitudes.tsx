@@ -64,6 +64,20 @@ export function SectionSolicitudes() {
     }
   }
 
+  const handleTransition = async (reqId: number, nextState: string, okText: string) => {
+    setLoadingId(reqId)
+    setFeedback(null)
+    try {
+      await updateBookingStatus(reqId, nextState)
+      await queryClient.invalidateQueries({ queryKey: ["providerDashboard"] })
+      setFeedback({ type: "success", text: okText })
+    } catch {
+      setFeedback({ type: "error", text: "No se pudo actualizar el estado de la solicitud." })
+    } finally {
+      setLoadingId(null)
+    }
+  }
+
   const handleMessageClient = (req: any) => {
     const rawPhone = req.telefono ? String(req.telefono).replace(/\D/g, "") : ""
     if (rawPhone) {
@@ -108,7 +122,7 @@ export function SectionSolicitudes() {
           </div>
           {feedback.type === "info" && feedback.text.includes("Chats") && (
             <Link
-              href="/cliente"
+              href="/cliente?tab=chats"
               className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               Ir a Chats
@@ -240,6 +254,48 @@ export function SectionSolicitudes() {
                     Rechazar
                   </Button>
                 )}
+              </div>
+            )}
+            {(req.estado === "programada" || req.estado === "en camino") && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={loadingId === req.id}
+                  onClick={() => handleTransition(req.id, "iniciado", "Trabajo marcado como iniciado.")}
+                >
+                  {loadingId === req.id && <Loader2 className="size-3.5 animate-spin" />}
+                  Iniciar trabajo
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleMessageClient(req)}
+                >
+                  <MessageCircle className="size-3.5" />
+                  Enviar mensaje
+                </Button>
+              </div>
+            )}
+
+            {req.estado === "iniciado" && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={loadingId === req.id}
+                  onClick={() =>
+                    handleTransition(
+                      req.id,
+                      "pendiente_confirmacion",
+                      "Trabajo finalizado. Esperando confirmación del cliente."
+                    )
+                  }
+                >
+                  {loadingId === req.id && <Loader2 className="size-3.5 animate-spin" />}
+                  Finalizar trabajo
+                </Button>
               </div>
             )}
           </Card>

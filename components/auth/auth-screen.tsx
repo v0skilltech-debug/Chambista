@@ -58,10 +58,18 @@ export function AuthScreen() {
   const [regName, setRegName] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
+  const [regConfirmPassword, setRegConfirmPassword] = useState('')
   const [regRole, setRegRole] = useState<'cliente' | 'independiente' | 'empresa'>('cliente')
   const [regError, setRegError] = useState('')
   const [regLoading, setRegLoading] = useState(false)
   const [showGuidedOptions, setShowGuidedOptions] = useState(false)
+
+  const pwdHasLen = regPassword.length >= 8
+  const pwdHasUpper = /[A-Z]/.test(regPassword)
+  const pwdHasLower = /[a-z]/.test(regPassword)
+  const pwdHasNum = /[0-9]/.test(regPassword)
+  const pwdMatch = regPassword.length > 0 && regPassword === regConfirmPassword
+  const pwdStrong = pwdHasLen && pwdHasUpper && pwdHasLower && pwdHasNum
 
   const startTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current)
@@ -84,9 +92,17 @@ export function AuthScreen() {
       if (typeof window === 'undefined') return
       const token = localStorage.getItem('chambista_token')
       const rol = localStorage.getItem('chambista_rol')
+      const pending = localStorage.getItem('chambista_onboarding_pending')
       if (token && rol) {
-        if (rol === 'cliente') router.push('/cliente')
-        else router.push('/dashboard')
+        if (pending === 'cliente') {
+          router.push('/onboarding-cliente?completar=1')
+        } else if (pending === 'proveedor') {
+          router.push('/onboarding')
+        } else if (rol === 'cliente') {
+          router.push('/cliente')
+        } else {
+          router.push('/dashboard')
+        }
       }
     }
     checkSession()
@@ -114,9 +130,21 @@ export function AuthScreen() {
         throw new Error(errMsg)
       }
       const data = await res.json()
+      ;[
+        'chambista_proveedor_datos',
+        'chambista_proveedor_registrado',
+        'chambista_onboarding_draft',
+        'chambista_onboarding_pending',
+        'chambista_ai_history_local',
+        'chambista_conversations_cache',
+        'chambista_favorites',
+      ].forEach((k) => localStorage.removeItem(k))
       localStorage.setItem('chambista_token', data.access_token)
       localStorage.setItem('chambista_rol', data.rol)
       localStorage.setItem('chambista_nombre', data.nombre || email.split('@')[0])
+      if (data.rol && data.rol !== 'cliente') {
+        localStorage.setItem('chambista_proveedor_registrado', 'true')
+      }
 
       if (data.rol === 'cliente') {
         router.push('/cliente')
@@ -131,12 +159,16 @@ export function AuthScreen() {
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault()
     setRegError('')
-    if (!regName.trim() || !regEmail.trim() || !regPassword) {
+    if (!regName.trim() || !regEmail.trim() || !regPassword || !regConfirmPassword) {
       setRegError('Por favor completa todos los campos.')
       return
     }
-    if (regPassword.length < 6) {
-      setRegError('La contraseña debe tener al menos 6 caracteres.')
+    if (!pwdStrong) {
+      setRegError('La contraseña debe tener mínimo 8 caracteres, una mayúscula, una minúscula y un número.')
+      return
+    }
+    if (!pwdMatch) {
+      setRegError('Las contraseñas no coinciden.')
       return
     }
 
@@ -181,9 +213,10 @@ export function AuthScreen() {
       localStorage.setItem('chambista_token', loginData.access_token)
       localStorage.setItem('chambista_rol', loginData.rol || regRole)
       localStorage.setItem('chambista_nombre', loginData.nombre || regName.trim())
+      localStorage.setItem('chambista_onboarding_pending', regRole === 'cliente' ? 'cliente' : 'proveedor')
 
       if (regRole === 'cliente') {
-        router.push('/cliente')
+        router.push('/onboarding-cliente?completar=1')
       } else {
         router.push(`/onboarding?tipo=${regRole}`)
       }
@@ -509,14 +542,14 @@ export function AuthScreen() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="reg-password">Contraseña (mínimo 6 caracteres)</Label>
+                      <Label htmlFor="reg-password">Contraseña segura</Label>
                       <div className="relative">
                         <Input
                           id="reg-password"
                           type={showPassword ? 'text' : 'password'}
                           value={regPassword}
                           onChange={(e) => { setRegPassword(e.target.value); setRegError('') }}
-                          placeholder="Mínimo 6 caracteres"
+                          placeholder="Mín. 8 caracteres, Mayús, minús y número"
                           required
                           className="h-11 pr-12 rounded-xl border-border bg-muted/40 focus:bg-card"
                         />
@@ -529,6 +562,40 @@ export function AuthScreen() {
                           {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
                         </button>
                       </div>
+                      {regPassword.length > 0 && (
+                        <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                          <span className={pwdHasLen ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'}>
+                            {pwdHasLen ? '✓' : '○'} Mín. 8 caracteres
+                          </span>
+                          <span className={pwdHasUpper ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'}>
+                            {pwdHasUpper ? '✓' : '○'} 1 mayúscula
+                          </span>
+                          <span className={pwdHasLower ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'}>
+                            {pwdHasLower ? '✓' : '○'} 1 minúscula
+                          </span>
+                          <span className={pwdHasNum ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'}>
+                            {pwdHasNum ? '✓' : '○'} 1 número
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-confirm-password">Confirmar contraseña</Label>
+                      <Input
+                        id="reg-confirm-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={regConfirmPassword}
+                        onChange={(e) => { setRegConfirmPassword(e.target.value); setRegError('') }}
+                        placeholder="Repite tu contraseña"
+                        required
+                        className="h-11 rounded-xl border-border bg-muted/40 focus:bg-card"
+                      />
+                      {regConfirmPassword.length > 0 && (
+                        <p className={`text-[11px] font-semibold ${pwdMatch ? 'text-emerald-600' : 'text-destructive'}`}>
+                          {pwdMatch ? '✓ Las contraseñas coinciden' : 'Las contraseñas no coinciden'}
+                        </p>
+                      )}
                     </div>
 
                     {regError && (

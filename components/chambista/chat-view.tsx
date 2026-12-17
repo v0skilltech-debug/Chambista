@@ -498,6 +498,25 @@ export function ChatView({
 
         {/* Input Bar */}
         <div className="border-t border-border bg-card p-3">
+          {/* Quick reply templates */}
+          <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {[
+              "Voy en camino",
+              "Llegué a tu domicilio",
+              "¿En qué distrito estás?",
+              "Te envío la cotización",
+            ].map((tpl) => (
+              <button
+                key={tpl}
+                type="button"
+                onClick={() => setInput(tpl)}
+                className="shrink-0 rounded-xl border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary/5 active:scale-95"
+              >
+                {tpl}
+              </button>
+            ))}
+          </div>
+
           {/* Image Preview Thumbnail if attached */}
           {imageBase64 && (
             <div className="mb-2 p-1.5 relative w-max">

@@ -10,6 +10,14 @@ from core.auth_deps import get_current_user
 router = APIRouter()
 
 
+class ProviderBlockCreate(BaseModel):
+    titulo: str
+    fecha: Optional[str] = None
+    hora: Optional[str] = None
+    rango: Optional[str] = None
+    tipo: str = "bloqueo"
+
+
 class PerfilProviderUpdate(BaseModel):
     usuario_id: Optional[int] = None
     nombres: Optional[str] = None
@@ -155,3 +163,115 @@ def list_providers(limit: int = 20, db: Session = Depends(get_db)):
         }
         for r in rows
     ]
+
+
+@router.get("/{provider_id}/availability")
+def get_provider_availability(
+    provider_id: int,
+    fecha: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Retorna horas ocupadas por reservas activas y bloqueos manuales del técnico para una fecha."""
+    blocked_hours: set[str] = set()
+
+    blocks_q = db.query(models.ProviderBlock).filter(models.ProviderBlock.provider_id == provider_id)
+    for b in blocks_q.all():
+        if b.hora and (not b.fecha or not fecha or b.fecha == fecha):
+            blocked_hours.add(b.hora[:5])
+
+    if fecha:
+        active_bookings = db.query(models.Booking).filter(
+            models.Booking.provider_id == provider_id,
+            models.Booking.fecha == fecha,
+            models.Booking.estado.in_(["nueva", "pendiente", "programada", "en camino", "iniciado"]),
+        ).all()
+        for bk in active_bookings:
+            if bk.hora:
+                blocked_hours.add(bk.hora[:5])
+
+    return {"provider_id": provider_id, "fecha": fecha, "blocked_hours": sorted(blocked_hours)}
+
+
+@router.get("/me/blocks")
+def list_my_blocks(
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    blocks = (
+        db.query(models.ProviderBlock)
+        .filter(models.ProviderBlock.provider_id == current_user.id)
+        .order_by(models.ProviderBlock.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": b.id,
+            "titulo": b.titulo,
+            "fecha": b.fecha,
+            "hora": b.hora,
+            "rango": b.rango or (f"{b.fecha or 'Diario'} {b.hora or ''}".strip()),
+            "tipo": b.tipo,
+        }
+        for b in blocks
+    ]
+
+
+@router.post("/me/blocks", status_code=status.HTTP_201_CREATED)
+def create_my_block(
+    payload: ProviderBlockCreate,
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tipo_clean = payload.tipo if payload.tipo in ("bloqueo", "vacaciones") else "bloqueo"
+    if payload.hora and not payload.fecha:
+        existing = db.query(models.ProviderBlock).filter(
+            models.ProviderBlock.provider_id == current_user.id,
+            models.ProviderBlock.hora == payload.hora[:5],
+            models.ProviderBlock.fecha.is_(None),
+        ).first()
+        if existing:
+            return {
+                "id": existing.id,
+                "titulo": existing.titulo,
+                "fecha": existing.fecha,
+                "hora": existing.hora,
+                "rango": existing.rango or existing.hora,
+                "tipo": existing.tipo,
+            }
+
+    block = models.ProviderBlock(
+        provider_id=current_user.id,
+        titulo=payload.titulo.strip()[:80] or "Bloqueo manual",
+        fecha=payload.fecha,
+        hora=payload.hora[:5] if payload.hora else None,
+        rango=(payload.rango or "").strip()[:80] or None,
+        tipo=tipo_clean,
+    )
+    db.add(block)
+    db.commit()
+    db.refresh(block)
+    return {
+        "id": block.id,
+        "titulo": block.titulo,
+        "fecha": block.fecha,
+        "hora": block.hora,
+        "rango": block.rango or (f"{block.fecha or 'Diario'} {block.hora or ''}".strip()),
+        "tipo": block.tipo,
+    }
+
+
+@router.delete("/me/blocks/{block_id}")
+def delete_my_block(
+    block_id: int,
+    current_user: models.Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    block = db.query(models.ProviderBlock).filter(
+        models.ProviderBlock.id == block_id,
+        models.ProviderBlock.provider_id == current_user.id,
+    ).first()
+    if not block:
+        raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
+    db.delete(block)
+    db.commit()
+    return {"ok": True}

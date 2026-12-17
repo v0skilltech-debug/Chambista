@@ -17,8 +17,10 @@ class UsuarioCreate(UsuarioBase):
     @field_validator("password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if len(v) < 6:
-            raise ValueError("La contraseña debe tener al menos 6 caracteres.")
+        if len(v) < 8:
+            raise ValueError("La contraseña debe tener al menos 8 caracteres.")
+        if not any(c.isupper() for c in v) or not any(c.islower() for c in v) or not any(c.isdigit() for c in v):
+            raise ValueError("La contraseña debe incluir al menos una mayúscula, una minúscula y un número.")
         return v
 
     @field_validator("dni")
@@ -123,6 +125,19 @@ class BookingBase(BaseModel):
     direccion: Optional[str] = None
     descripcion: Optional[str] = None
     fotos: Optional[str] = None
+    horario_flexible: Optional[bool] = False
+    cotizacion_solicitada: Optional[bool] = False
+    cotizacion_detalle: Optional[str] = None
+    cotizacion_monto: Optional[float] = None
+    cotizacion_estado: Optional[str] = None
+
+class CotizacionRequest(BaseModel):
+    detalle: str = Field(..., min_length=3, max_length=1000)
+
+class CotizacionResponseUpdate(BaseModel):
+    monto: float = Field(..., gt=0)
+    detalle: Optional[str] = Field(default=None, max_length=1000)
+    estado: Optional[str] = "enviada"
 
 class BookingCreate(BookingBase):
     cliente_id: int
@@ -132,6 +147,7 @@ class BookingResponse(BookingBase):
     id: int
     cliente_id: int
     provider_id: int
+    provider_nombre: Optional[str] = None
     
     class Config:
         from_attributes = True

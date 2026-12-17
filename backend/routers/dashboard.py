@@ -87,11 +87,33 @@ def get_provider_dashboard(
         "mensajesSinLeer": 0
     }
 
+    zonas_list = [z.strip() for z in (perfil.zonas_atencion or "").split(",") if z.strip()] if perfil else []
+    oficios_list = [s.strip() for s in (perfil.servicios or "").split(",") if s.strip()] if perfil else []
+    if not oficios_list and perfil and perfil.oficio_principal:
+        oficios_list = [perfil.oficio_principal]
+
     perfil_data = {
         "id": provider.id,
         "nombre": provider.nombre,
+        "nombres": provider.nombre or "",
+        "apellidos": provider.apellidos or "",
+        "email": provider.email,
+        "celular": provider.telefono or "",
+        "telefono": provider.telefono or "",
+        "rol": provider.rol,
+        "tipoCuenta": "empresa" if provider.rol == "empresa" else "natural",
+        "razonSocial": (perfil.razon_social if perfil else None) or "",
+        "ciudad": provider.departamento or provider.ciudad or "Arequipa",
+        "provincia": provider.provincia or provider.ciudad or "Arequipa",
+        "distrito": provider.distrito_principal or (zonas_list[0] if zonas_list else ""),
+        "oficios": oficios_list,
+        "oficioPrincipal": (perfil.oficio_principal if perfil else None) or (oficios_list[0] if oficios_list else ""),
+        "distritosAtencion": zonas_list,
+        "descripcion": (perfil.descripcion if perfil else None) or "",
+        "precioReferencial": (perfil.precio_referencial if perfil else None) or "",
+        "atiendeEmergencias": bool(perfil.atiende_emergencias) if perfil else False,
         "nivelVerificacion": "Básico" if not perfil else ("Premium" if perfil.foto_dni_frente else "Estándar"),
-        "progresoVerificacion": 30 if not perfil else (100 if perfil.foto_dni_frente else 70)
+        "progresoVerificacion": 30 if not perfil else (100 if perfil.foto_dni_frente else 70),
     }
 
     return {

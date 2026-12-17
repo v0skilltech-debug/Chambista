@@ -226,13 +226,36 @@ export function OnboardingWizard({
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search)
       const tipo = searchParams.get('tipo')
+      const storedProv = localStorage.getItem('chambista_provincia_default') || ''
+      const storedDist = localStorage.getItem('chambista_distrito_default') || ''
+      const storedName = localStorage.getItem('chambista_nombre') || ''
+      let draftData: Partial<OnboardingData> = {}
+      try {
+        const rawDraft = localStorage.getItem('chambista_onboarding_draft')
+        if (rawDraft) draftData = JSON.parse(rawDraft)
+      } catch {}
+
       if (tipo === 'empresa') {
         setRol('empresa')
-        setData(prev => ({ ...prev, tipoCuenta: 'empresa' }))
-      } else if (tipo === 'independiente') {
+      } else if (tipo === 'independiente' || tipo === 'trabajador') {
         setRol('independiente')
-        setData(prev => ({ ...prev, tipoCuenta: 'natural' }))
       }
+
+      setData(prev => {
+        const nextTipo = tipo === 'empresa' ? 'empresa' : (tipo === 'independiente' || tipo === 'trabajador' ? 'natural' : (draftData.tipoCuenta || prev.tipoCuenta))
+        const nameParts = storedName.trim().split(/\s+/)
+        return {
+          ...prev,
+          ...draftData,
+          tipoCuenta: nextTipo,
+          razonSocial: draftData.razonSocial || (nextTipo === 'empresa' ? storedName : prev.razonSocial),
+          nombres: draftData.nombres || (nextTipo !== 'empresa' ? (nameParts[0] || prev.nombres) : prev.nombres),
+          apellidos: draftData.apellidos || (nextTipo !== 'empresa' && nameParts.length > 1 ? nameParts.slice(1).join(' ') : prev.apellidos),
+          provincia: draftData.provincia || storedProv || prev.provincia,
+          distrito: draftData.distrito || storedDist || prev.distrito,
+          distritosAtencion: draftData.distritosAtencion?.length ? draftData.distritosAtencion : (storedDist ? [storedDist] : prev.distritosAtencion),
+        }
+      })
     }
 
     const token = typeof window !== 'undefined' ? localStorage.getItem('chambista_token') : null
@@ -244,15 +267,47 @@ export function OnboardingWizard({
       .then(res => res.json())
       .then(userMe => {
         if (userMe && userMe.id) {
-          setData(prev => ({
-            ...prev,
-            nombres: prev.nombres || userMe.nombre || '',
-            correo: prev.correo || userMe.email || '',
-            celular: prev.celular || userMe.telefono || '',
-            ciudad: prev.ciudad || userMe.departamento || 'Arequipa',
-            provincia: prev.provincia || userMe.provincia || 'Arequipa',
-            distrito: prev.distrito || userMe.distrito_principal || '',
-          }))
+          setData(prev => {
+            const fullName = String(userMe.nombre || '').trim()
+            const parts = fullName ? fullName.split(/\s+/) : []
+            const derivedNombres = userMe.apellidos ? fullName : (parts[0] || '')
+            const derivedApellidos = userMe.apellidos || (parts.length > 1 ? parts.slice(1).join(' ') : '')
+            const cleanPhone = userMe.telefono ? String(userMe.telefono).replace(/\D/g, '').slice(-9) : ''
+            const dept = userMe.departamento || userMe.ciudad || prev.ciudad || 'Arequipa'
+            const prov = userMe.provincia || prev.provincia || ''
+            const dist = prev.distrito || userMe.distrito_principal || ''
+            const zonasArr = typeof userMe.zonas_atencion === 'string' && userMe.zonas_atencion.trim()
+              ? userMe.zonas_atencion.split(',').map((z: string) => z.trim()).filter(Boolean)
+              : []
+            const oficiosArr = typeof userMe.servicios === 'string' && userMe.servicios.trim()
+              ? userMe.servicios.split(',').map((s: string) => s.trim()).filter(Boolean)
+              : (userMe.oficio_principal ? [userMe.oficio_principal] : [])
+
+            return {
+              ...prev,
+              nombres: prev.nombres || derivedNombres,
+              apellidos: prev.apellidos || derivedApellidos,
+              razonSocial: prev.razonSocial || userMe.razon_social || (prev.tipoCuenta === 'empresa' ? fullName : ''),
+              numeroDocumento: prev.numeroDocumento || userMe.dni || '',
+              dniRepresentante: prev.dniRepresentante || (userMe.dni && String(userMe.dni).length === 8 ? String(userMe.dni) : ''),
+              ruc: prev.ruc || userMe.ruc || '',
+              celular: prev.celular || cleanPhone,
+              correo: prev.correo || userMe.email || '',
+              ciudad: dept,
+              provincia: prov,
+              distrito: dist,
+              zona: prev.zona || userMe.zona || '',
+              fotoPerfil: prev.fotoPerfil || userMe.foto_perfil || null,
+              oficios: prev.oficios.length > 0 ? prev.oficios : oficiosArr,
+              descripcion: prev.descripcion || userMe.descripcion || '',
+              aniosExperiencia: prev.aniosExperiencia || userMe.experiencia_anios || '',
+              precioReferencial: prev.precioReferencial || userMe.precio_referencial || '',
+              atiendeEmergencias: prev.atiendeEmergencias || Boolean(userMe.atiende_emergencias),
+              distritosAtencion: prev.distritosAtencion.length > 0
+                ? prev.distritosAtencion
+                : (zonasArr.length > 0 ? zonasArr : (dist ? [dist] : [])),
+            }
+          })
         }
       })
       .catch(console.error)
@@ -260,7 +315,38 @@ export function OnboardingWizard({
 
   const update = (patch: Partial<OnboardingData>) => {
     setStepError(null)
-    setData((prev) => ({ ...prev, ...patch }))
+    setData((prev) => {
+      const next: OnboardingData = { ...prev, ...patch }
+      if (patch.tipoCuenta === 'empresa') {
+        if (!next.razonSocial && prev.nombres) {
+          next.razonSocial = [prev.nombres, prev.apellidos].filter(Boolean).join(' ').trim()
+        }
+        if (!next.dniRepresentante && prev.numeroDocumento && prev.numeroDocumento.length === 8) {
+          next.dniRepresentante = prev.numeroDocumento
+        }
+      } else if (patch.tipoCuenta) {
+        if (!next.nombres && prev.razonSocial) {
+          const parts = prev.razonSocial.trim().split(/\s+/)
+          next.nombres = parts[0] || ''
+          if (!next.apellidos && parts.length > 1) {
+            next.apellidos = parts.slice(1).join(' ')
+          }
+        }
+        if (!next.numeroDocumento && prev.dniRepresentante) {
+          next.numeroDocumento = prev.dniRepresentante
+        }
+      }
+      if (patch.distrito && next.distritosAtencion.length === 0) {
+        next.distritosAtencion = [patch.distrito]
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const { fotoPerfil: _fp, portafolio: _pf, ...lightDraft } = next
+          localStorage.setItem('chambista_onboarding_draft', JSON.stringify(lightDraft))
+        } catch {}
+      }
+      return next
+    })
   }
 
     const progress = useMemo(() =>
@@ -373,6 +459,11 @@ export function OnboardingWizard({
         }
         // Guardar registro de proveedor localmente para acceso instantáneo
         if (typeof window !== 'undefined') {
+          localStorage.removeItem('chambista_onboarding_pending')
+          localStorage.removeItem('chambista_onboarding_draft')
+          if (data.provincia || data.ciudad) {
+            localStorage.setItem('chambista_provincia_default', data.provincia || data.ciudad)
+          }
           localStorage.setItem('chambista_proveedor_registrado', 'true')
           localStorage.setItem('chambista_proveedor_datos', JSON.stringify(data))
         }

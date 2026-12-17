@@ -48,6 +48,17 @@ class MensajeCreate(BaseModel):
     remitente: str  # "cliente" or "prestador"
 
 
+def _is_conv_client(conv: models.Conversacion, current_user: models.Usuario) -> bool:
+    if conv.cliente_id is not None:
+        return conv.cliente_id == current_user.id
+    # Legacy rows without cliente_id only match unique email (never non-unique nombre)
+    return bool(conv.cliente_username and conv.cliente_username.lower() == current_user.email.lower())
+
+
+def _is_conv_provider(conv: models.Conversacion, current_user: models.Usuario) -> bool:
+    return conv.prestador_id == str(current_user.id)
+
+
 # ---- Endpoints ----
 
 @router.post("/conversaciones", response_model=ConversacionOut)
@@ -57,26 +68,42 @@ def crear_o_obtener_conversacion(
     current_user: models.Usuario = Depends(get_current_user)
 ):
     """Get existing conversation or create a new one."""
-    # IDOR Prevention: check that current user is either the client or the provider
-    # Usually the client starts the conversation, so current_user should match data.cliente_username
-    # (either by name or email). If it's a provider, prestador_id must match current_user.id.
-    is_client = (data.cliente_username == current_user.nombre or data.cliente_username == current_user.email)
     is_provider = (data.prestador_id == str(current_user.id))
-    
+    is_client = not is_provider and (
+        data.cliente_username == current_user.nombre
+        or data.cliente_username.lower() == current_user.email.lower()
+    )
+
     if not is_client and not is_provider:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No autorizado para crear/acceder a esta conversación."
         )
 
-    conv = db.query(models.Conversacion).filter(
-        models.Conversacion.cliente_username == data.cliente_username,
-        models.Conversacion.prestador_id == data.prestador_id
-    ).first()
+    if is_client:
+        conv = db.query(models.Conversacion).filter(
+            models.Conversacion.cliente_id == current_user.id,
+            models.Conversacion.prestador_id == data.prestador_id,
+        ).first()
+        if not conv:
+            conv = db.query(models.Conversacion).filter(
+                models.Conversacion.cliente_id.is_(None),
+                models.Conversacion.cliente_username == current_user.email,
+                models.Conversacion.prestador_id == data.prestador_id,
+            ).first()
+            if conv:
+                conv.cliente_id = current_user.id
+                db.commit()
+    else:
+        conv = db.query(models.Conversacion).filter(
+            models.Conversacion.cliente_username == data.cliente_username,
+            models.Conversacion.prestador_id == data.prestador_id,
+        ).first()
 
     if not conv:
         conv = models.Conversacion(
-            cliente_username=data.cliente_username,
+            cliente_id=current_user.id if is_client else None,
+            cliente_username=current_user.email if is_client else data.cliente_username,
             prestador_id=data.prestador_id,
             prestador_nombre=data.prestador_nombre,
             prestador_categoria=data.prestador_categoria,
@@ -104,14 +131,18 @@ def listar_conversaciones(
 ):
     """List all conversations for a given user."""
     # IDOR Prevention: ensure the requested username belongs to the authenticated user
-    if username != current_user.nombre and username != current_user.email:
+    if username != current_user.nombre and username.lower() != current_user.email.lower():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No autorizado para listar conversaciones de otro usuario."
         )
 
     convs = db.query(models.Conversacion).filter(
-        models.Conversacion.cliente_username == username
+        (models.Conversacion.cliente_id == current_user.id)
+        | (
+            models.Conversacion.cliente_id.is_(None)
+            & (models.Conversacion.cliente_username == current_user.email)
+        )
     ).order_by(models.Conversacion.updated_at.desc()).all()
 
     result = []
@@ -171,8 +202,8 @@ def obtener_mensajes(
         raise HTTPException(status_code=404, detail="Conversación no encontrada")
 
     # IDOR Prevention: check if authenticated user is part of this conversation
-    is_client = (conv.cliente_username == current_user.nombre or conv.cliente_username == current_user.email)
-    is_provider = (conv.prestador_id == str(current_user.id))
+    is_client = _is_conv_client(conv, current_user)
+    is_provider = _is_conv_provider(conv, current_user)
     if not is_client and not is_provider:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -203,17 +234,20 @@ def enviar_mensaje(
         raise HTTPException(status_code=404, detail="Conversación no encontrada")
 
     # IDOR Prevention: check if authenticated user is part of this conversation
-    is_client = (conv.cliente_username == current_user.nombre or conv.cliente_username == current_user.email)
-    is_provider = (conv.prestador_id == str(current_user.id))
+    is_client = _is_conv_client(conv, current_user)
+    is_provider = _is_conv_provider(conv, current_user)
     if not is_client and not is_provider:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No autorizado para enviar mensajes en esta conversación."
         )
 
+    # Derivar remitente en el servidor (evita suplantación de identidad en el chat)
+    server_remitente = "prestador" if (is_provider and not is_client) else "cliente"
+
     msg = models.Mensaje(
         conversacion_id=conv_id,
-        remitente=data.remitente,
+        remitente=server_remitente,
         texto=data.texto,
     )
     db.add(msg)
@@ -225,7 +259,7 @@ def enviar_mensaje(
     db.commit()
     
     # Send notification to the other party
-    other_party_id = int(conv.prestador_id) if is_client else None
+    other_party_id = int(conv.prestador_id) if (is_client and str(conv.prestador_id).isdigit()) else None
     if not is_client:
         # Find client user ID
         client_user = db.query(models.Usuario).filter(

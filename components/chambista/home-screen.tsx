@@ -84,12 +84,14 @@ export function HomeScreen({
   onGoToEmpresas,
   onGoToBuscar,
   onSearchQuery,
+  locationLabel = "Perú",
 }: {
   onSelectProvider: (p: Provider) => void
   onSelectCategory: (categoryId: string) => void
   onGoToEmpresas?: () => void
   onGoToBuscar?: () => void
   onSearchQuery?: (query: string) => void
+  locationLabel?: string
 }) {
   const [featured, setFeatured] = useState<ProviderFromDB[]>(() => cachedFeaturedProviders || DEFAULT_FEATURED)
   const [loadingProviders, setLoadingProviders] = useState(false)
@@ -143,7 +145,7 @@ export function HomeScreen({
           <div className="min-w-0">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
               <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Arequipa y todo el Perú</span>
+              <span>{locationLabel} y todo el Perú</span>
             </p>
             <h1 className="mt-1 break-words font-sans text-xl sm:text-3xl font-extrabold tracking-[-0.025em] text-foreground leading-tight text-balance">
               ¿Qué necesitas resolver en casa hoy?

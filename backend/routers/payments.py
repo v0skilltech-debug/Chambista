@@ -10,7 +10,9 @@ router = APIRouter()
 
 class CardCreate(BaseModel):
     brand: str
-    number: str # We only store last4
+    number: Optional[str] = None  # Legacy dev only; prefer tokenized last4 + card_token
+    last4: Optional[str] = None
+    card_token: Optional[str] = None
     exp_month: int
     exp_year: int
     cardholder: str
@@ -53,13 +55,16 @@ def add_payment_method(
     current_user: models.Usuario = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Save a new payment card for current user (simulated)."""
-    # Simple validation
-    clean_number = "".join(c for c in card_data.number if c.isdigit())
-    if len(clean_number) < 13 or len(clean_number) > 19:
-        raise HTTPException(status_code=400, detail="Número de tarjeta inválido.")
-    
-    last4 = clean_number[-4:]
+    """Save a tokenized payment card reference for current user (never persists raw PAN)."""
+    if card_data.last4 and card_data.last4.isdigit() and len(card_data.last4) == 4:
+        last4 = card_data.last4
+    elif card_data.number:
+        clean_number = "".join(c for c in card_data.number if c.isdigit())
+        if len(clean_number) < 13 or len(clean_number) > 19:
+            raise HTTPException(status_code=400, detail="Número de tarjeta inválido.")
+        last4 = clean_number[-4:]
+    else:
+        raise HTTPException(status_code=400, detail="Debes enviar last4 o token de tarjeta válido.")
     
     db_card = models.PaymentCard(
         user_id=current_user.id,

@@ -4,6 +4,7 @@ import { Home, Wrench, Building2, Zap, CalendarDays, MapPin } from 'lucide-react
 import type { StepProps } from '../onboarding-wizard'
 import type { ModalidadAtencion } from '@/lib/onboarding-types'
 import { DIAS_SEMANA, DISTRITOS_POR_CIUDAD } from '@/lib/chambista-data'
+import { getDistritos } from '@/lib/peru-locations'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -35,9 +36,22 @@ export function StepCobertura({ data, update }: StepProps) {
     update({ diasDisponibles })
   }
   
-  const distritosDisponibles = (data.ciudad && DISTRITOS_POR_CIUDAD[data.ciudad]) 
-    ? DISTRITOS_POR_CIUDAD[data.ciudad] 
-    : (DISTRITOS_POR_CIUDAD['Arequipa'] || DISTRITOS_POR_CIUDAD['Lima'])
+  const peruDistritos = data.ciudad && data.provincia ? getDistritos(data.ciudad, data.provincia) : []
+  const distritosDisponibles = peruDistritos.length > 0
+    ? peruDistritos
+    : ((data.ciudad && DISTRITOS_POR_CIUDAD[data.ciudad])
+        ? DISTRITOS_POR_CIUDAD[data.ciudad]
+        : (DISTRITOS_POR_CIUDAD['Arequipa'] || DISTRITOS_POR_CIUDAD['Lima']))
+
+  const allSelected = distritosDisponibles.length > 0 && distritosDisponibles.every((d) => data.distritosAtencion.includes(d))
+
+  function toggleAllDistritos() {
+    if (allSelected) {
+      update({ distritosAtencion: data.distrito ? [data.distrito] : [] })
+    } else {
+      update({ distritosAtencion: Array.from(new Set([...data.distritosAtencion, ...distritosDisponibles])) })
+    }
+  }
 
   return (
     <div className="space-y-7">
@@ -89,14 +103,23 @@ export function StepCobertura({ data, update }: StepProps) {
 
       {/* Distritos de atención */}
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-foreground">
             <MapPin className="size-4 text-primary" />
             <span>Distritos con Cobertura Directa <span className="text-primary">*</span></span>
           </div>
-          <span className="text-xs font-bold text-primary">
-            {data.distritosAtencion.length} seleccionados
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleAllDistritos}
+              className="text-[11px] font-bold text-muted-foreground hover:text-primary underline-offset-2 hover:underline"
+            >
+              {allSelected ? 'Solo mi distrito' : 'Seleccionar todos'}
+            </button>
+            <span className="text-xs font-bold text-primary">
+              {data.distritosAtencion.length} seleccionados
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5 sm:gap-2 pt-1">

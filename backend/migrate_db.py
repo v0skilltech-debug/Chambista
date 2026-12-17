@@ -10,28 +10,24 @@ from sqlalchemy import text
 
 def run_migration():
     print("Iniciando migración de base de datos en caliente...")
-    # Executing raw sql to add columns if they do not exist
-    with engine.begin() as conn:
-        # Add departamento to usuarios
+    statements = [
+        ("usuarios.departamento", "ALTER TABLE usuarios ADD COLUMN departamento VARCHAR;"),
+        ("usuarios.provincia", "ALTER TABLE usuarios ADD COLUMN provincia VARCHAR;"),
+        ("perfiles_cliente.provincia", "ALTER TABLE perfiles_cliente ADD COLUMN provincia VARCHAR;"),
+        ("conversaciones.cliente_id", "ALTER TABLE conversaciones ADD COLUMN cliente_id INTEGER;"),
+        ("bookings.horario_flexible", "ALTER TABLE bookings ADD COLUMN horario_flexible BOOLEAN DEFAULT 0;"),
+        ("bookings.cotizacion_solicitada", "ALTER TABLE bookings ADD COLUMN cotizacion_solicitada BOOLEAN DEFAULT 0;"),
+        ("bookings.cotizacion_detalle", "ALTER TABLE bookings ADD COLUMN cotizacion_detalle TEXT;"),
+        ("bookings.cotizacion_monto", "ALTER TABLE bookings ADD COLUMN cotizacion_monto FLOAT;"),
+        ("bookings.cotizacion_estado", "ALTER TABLE bookings ADD COLUMN cotizacion_estado VARCHAR;"),
+    ]
+    for label, sql in statements:
         try:
-            conn.execute(text("ALTER TABLE usuarios ADD COLUMN departamento VARCHAR;"))
-            print("Columna 'departamento' agregada a 'usuarios'.")
+            with engine.begin() as conn:
+                conn.execute(text(sql))
+            print(f"Columna '{label}' agregada.")
         except Exception as e:
-            print("Columna 'departamento' ya existe o no se pudo agregar:", e)
-
-        # Add provincia to usuarios
-        try:
-            conn.execute(text("ALTER TABLE usuarios ADD COLUMN provincia VARCHAR;"))
-            print("Columna 'provincia' agregada a 'usuarios'.")
-        except Exception as e:
-            print("Columna 'provincia' ya existe o no se pudo agregar:", e)
-
-        # Add provincia to perfiles_cliente
-        try:
-            conn.execute(text("ALTER TABLE perfiles_cliente ADD COLUMN provincia VARCHAR;"))
-            print("Columna 'provincia' agregada a 'perfiles_cliente'.")
-        except Exception as e:
-            print("Columna 'provincia' ya existe o no se pudo agregar:", e)
+            print(f"Columna '{label}' ya existe o no se pudo agregar:", e)
 
     # Create any missing tables (like payment_cards)
     print("Creando tablas faltantes si las hubiera...")

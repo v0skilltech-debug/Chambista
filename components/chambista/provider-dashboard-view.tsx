@@ -97,6 +97,15 @@ export function ProviderDashboardView({
         const response = await apiClient.get("/dashboard/provider")
         if (response.data) {
           const d = response.data
+          if (d.perfil) {
+            setProviderLocalData(d.perfil)
+            if (typeof window !== "undefined") {
+              try {
+                localStorage.setItem("chambista_proveedor_datos", JSON.stringify(d.perfil))
+                localStorage.setItem("chambista_proveedor_registrado", "true")
+              } catch {}
+            }
+          }
           if (d.stats) {
             setStats({
               ingresosMes: Number(d.stats.ingresosMes) || 0,
@@ -176,6 +185,23 @@ export function ProviderDashboardView({
           }
         }
 
+        const handleAdvanceSolicitud = async (id: number, nextState: "iniciado" | "pendiente_confirmacion") => {
+          setActionLoadingId(id)
+          setErrorMsg(null)
+          try {
+            await apiClient.patch(`/bookings/${id}?estado=${encodeURIComponent(nextState)}`, {})
+            setSolicitudes((prev) =>
+              prev.map((s) => (s.id === id ? { ...s, estado: nextState } : s))
+            )
+            loadDashboardData()
+          } catch (err) {
+            console.error("Error al actualizar estado:", err)
+            setErrorMsg("No se pudo actualizar el estado del trabajo.")
+          } finally {
+            setActionLoadingId(null)
+          }
+        }
+
           // Real WhatsApp Contact: Contact client via their real phone number
           const handleContactWhatsApp = (s: SolicitudReal) => {
             const rawPhone = s.telefono ? s.telefono.replace(/\D/g, "") : ""
@@ -185,8 +211,8 @@ export function ProviderDashboardView({
             )
             if (phone) {
               window.open(`https://wa.me/${phone}?text=${text}`, "_blank")
-            } else {
-              setErrorMsg(`El cliente ${s.cliente} no registró número de WhatsApp directo en esta solicitud.`)
+            } else if (typeof window !== "undefined") {
+              window.location.href = "/cliente?tab=chats"
             }
           }
 
@@ -197,7 +223,10 @@ export function ProviderDashboardView({
                 ? `${providerLocalData.nombres} ${providerLocalData.apellidos || ""}`
                 : "Mi Cuenta de Proveedor"
 
-          const oficioPrincipal = providerLocalData?.oficios?.[0] || "Especialista en Servicios"
+          const oficioPrincipal =
+            providerLocalData?.oficioPrincipal ||
+            providerLocalData?.oficios?.[0] ||
+            "Especialista en Servicios"
           const distritoMostrar = providerLocalData?.distrito || "Arequipa & Perú"
           const precioReferencial = providerLocalData?.precioReferencial || 60
 
@@ -612,6 +641,28 @@ export function ProviderDashboardView({
                                                         <span>Aceptar Trabajo</span>
                                                       </button>
                                                     </>
+                                                  )}
+
+                                                  {(s.estado === "programada" || s.estado === "en camino") && (
+                                                    <button
+                                                      type="button"
+                                                      disabled={actionLoadingId === s.id}
+                                                      onClick={() => handleAdvanceSolicitud(s.id, "iniciado")}
+                                                      className="flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition active:scale-95 shadow-xs"
+                                                    >
+                                                      <span>Iniciar trabajo</span>
+                                                    </button>
+                                                  )}
+
+                                                  {s.estado === "iniciado" && (
+                                                    <button
+                                                      type="button"
+                                                      disabled={actionLoadingId === s.id}
+                                                      onClick={() => handleAdvanceSolicitud(s.id, "pendiente_confirmacion")}
+                                                      className="flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-700 transition active:scale-95 shadow-xs"
+                                                    >
+                                                      <span>Finalizar trabajo</span>
+                                                    </button>
                                                   )}
                                                 </div>
                                             </div>

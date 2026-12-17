@@ -20,6 +20,9 @@ import {
   Camera,
   Mic,
   MicOff,
+  History,
+  Trash2,
+  Clock,
 } from "lucide-react"
 import { matchCategory, type Provider } from "@/lib/chambista-data"
 import { ChambistaLogoAvatar, type LogoAvatarState } from "./chambista-logo-avatar"
@@ -40,8 +43,23 @@ type DiagnosticData = {
   distrito?: string | null
   recomendacion?: string | null
   pasos_solucion?: SolutionStep[]
+  antecedente_misma_categoria?: string | null
   blocked?: boolean
 }
+
+type AIHistoryItem = {
+  id: number | string
+  consulta: string
+  categoria?: string | null
+  distrito?: string | null
+  urgencia?: string | null
+  created_at: string
+  days_remaining?: number
+  localOnly?: boolean
+}
+
+const AI_HISTORY_LOCAL_KEY = "chambista_ai_history_local"
+const RETENTION_MS = 60 * 24 * 60 * 60 * 1000
 
 const NON_DIAGNOSTIC_INTENTS = new Set([
   "saludo",
@@ -58,6 +76,7 @@ type Message = {
   image?: string // Base64
   providers?: Provider[]
   diagnostic?: DiagnosticData
+  quickReplies?: string[]
   timestamp?: string
 }
 
@@ -77,7 +96,14 @@ const uid = () => `m_${Date.now()}_${counter++}`
 
 function getLocalCategoryFallbackSteps(cat?: string | null): SolutionStep[] {
   const c = (cat || "").toLowerCase()
-  if (c.includes("electr") || c.includes("luz") || c.includes("enchufe") || c.includes("corto")) {
+  if (
+    c.includes("electr") ||
+    c.includes("luz") ||
+    c.includes("foco") ||
+    c.includes("ilumin") ||
+    c.includes("enchufe") ||
+    c.includes("corto")
+  ) {
     return [
       {
         paso: 1,
@@ -283,6 +309,9 @@ export function AssistantChat({
   // Avatar animation lifecycle: short thinking -> success transition + 20s inactivity sleep
   const [transitionPhase, setTransitionPhase] = useState<"thinking" | "success" | null>(null)
   const [isSleeping, setIsSleeping] = useState(false)
+  const [showHistoryTab, setShowHistoryTab] = useState(false)
+  const [historyItems, setHistoryItems] = useState<AIHistoryItem[]>([])
+  const [loadingHistory, setLoadingHistory] = useState(false)
   const mountedRef = useRef(true)
 
   // Microphone / Web Speech API state
@@ -309,6 +338,81 @@ export function AssistantChat({
     return () => {
       mountedRef.current = false
     }
+  }, [])
+
+  const loadLocalHistory = useCallback((): AIHistoryItem[] => {
+    if (typeof window === "undefined") return []
+    try {
+      const raw = localStorage.getItem(AI_HISTORY_LOCAL_KEY)
+      if (!raw) return []
+      const parsed: AIHistoryItem[] = JSON.parse(raw)
+      const now = Date.now()
+      const valid = parsed.filter((item) => {
+        const ts = new Date(item.created_at).getTime()
+        return !Number.isNaN(ts) && now - ts < RETENTION_MS
+      }).map((item) => {
+        const ts = new Date(item.created_at).getTime()
+        const daysLeft = Math.max(0, Math.ceil((RETENTION_MS - (now - ts)) / (24 * 60 * 60 * 1000)))
+        return { ...item, days_remaining: daysLeft, localOnly: true }
+      })
+      localStorage.setItem(AI_HISTORY_LOCAL_KEY, JSON.stringify(valid.slice(0, 30)))
+      return valid
+    } catch {
+      return []
+    }
+  }, [])
+
+  const loadAIHistory = useCallback(async () => {
+    setLoadingHistory(true)
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    if (!token) {
+      setHistoryItems(loadLocalHistory())
+      setLoadingHistory(false)
+      return
+    }
+    try {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL
+        ? `${process.env.NEXT_PUBLIC_API_URL}/api`
+        : "http://localhost:8000/api"
+      const res = await fetch(`${API_URL}/ai/history`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setHistoryItems(Array.isArray(data) ? data : [])
+      } else {
+        setHistoryItems(loadLocalHistory())
+      }
+    } catch {
+      setHistoryItems(loadLocalHistory())
+    } finally {
+      if (mountedRef.current) setLoadingHistory(false)
+    }
+  }, [loadLocalHistory])
+
+  const deleteHistoryItem = useCallback(async (id: number | string, localOnly?: boolean) => {
+    setHistoryItems((prev) => prev.filter((item) => item.id !== id))
+    if (localOnly) {
+      try {
+        const raw = localStorage.getItem(AI_HISTORY_LOCAL_KEY)
+        if (raw) {
+          const next = (JSON.parse(raw) as AIHistoryItem[]).filter((x) => x.id !== id)
+          localStorage.setItem(AI_HISTORY_LOCAL_KEY, JSON.stringify(next))
+        }
+      } catch {}
+      return
+    }
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    if (!token) return
+    try {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL
+        ? `${process.env.NEXT_PUBLIC_API_URL}/api`
+        : "http://localhost:8000/api"
+      await fetch(`${API_URL}/ai/history/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    } catch {}
   }, [])
 
   // Inactivity detector: after 20s with no interaction on idle screen, avatar goes to sleep
@@ -512,31 +616,50 @@ export function AssistantChat({
       fetch(`${API_URL}/search/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ oficio: catName }),
+        body: JSON.stringify({ oficio: catObj ? catObj.id : catName }),
       })
-        .then((res) => res.json())
+        .then((res) => (res.ok ? res.json() : []))
         .then(async (searchData) => {
-          if (!searchData || searchData.length === 0) {
-            const fallbackRes = await fetch(`${API_URL}/search/`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({}),
-            })
-            searchData = await fallbackRes.json()
-          }
+          let matchedProviders: Provider[] = Array.isArray(searchData)
+            ? searchData.map((p: any) => ({
+                id: p.id.toString(),
+                name: p.nombre,
+                trade: p.oficios,
+                categoryName: p.oficios,
+                rating: p.rating,
+                reviews: p.reviews,
+                zone: p.zonas_atencion || "Arequipa & Perú",
+                priceFrom: p.precio_desde || 50,
+                photo: p.avatar,
+                telefono: p.telefono,
+              })).slice(0, 3)
+            : []
 
-          const matchedProviders: Provider[] = searchData.map((p: any) => ({
-            id: p.id.toString(),
-            name: p.nombre,
-            trade: p.oficios,
-            categoryName: p.oficios,
-            rating: p.rating,
-            reviews: p.reviews,
-            zone: p.zonas_atencion || "Arequipa & Perú",
-            priceFrom: p.precio_desde || 50,
-            photo: p.avatar,
-            telefono: p.telefono,
-          })).slice(0, 3)
+          if (matchedProviders.length === 0) {
+            const targetId = (catObj ? catObj.id : catName).toLowerCase()
+            matchedProviders = EMPRESAS_LIST.filter(
+              (e) =>
+                (e.categoryId || "").toLowerCase() === targetId ||
+                (e.categoryName || "").toLowerCase() === catName.toLowerCase()
+            )
+              .slice(0, 3)
+              .map((e: EmpresaData) => ({
+                id: e.id,
+                name: e.nombre,
+                trade: e.servicio || e.trade,
+                categoryName: e.categoryName,
+                rating: typeof e.rating === "number" ? e.rating : 4.9,
+                reviews: e.reviews || 30,
+                zone: e.ubicacion || e.zone || "Arequipa & Perú",
+                priceFrom: e.priceFrom || 50,
+                photo: e.photo || "/placeholder.svg",
+                telefono: e.telefonoClean || e.telefono,
+                isEmpresa: true,
+                badgeText: "Empresa Verificada",
+                phone: e.telefono,
+                link: e.link,
+              } as any))
+          }
 
           const minThinkingLeft = Math.max(0, 1000 - (Date.now() - startedAt))
           if (minThinkingLeft > 0) {
@@ -644,17 +767,28 @@ export function AssistantChat({
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
         : "http://localhost:8000/api"
 
-      // 1. Analyze issue with AI (with conversation history)
+      // 1. Analyze issue with AI (with conversation history & timeout)
       let aiData: any = null
       let clientValidationError: string | null = null
+      const aiController = new AbortController()
+      const aiTimeoutId = window.setTimeout(() => aiController.abort(), 18000)
       try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+        const fallbackDistrito = typeof window !== "undefined" ? localStorage.getItem("chambista_distrito_default") : null
+        const fallbackProvincia = typeof window !== "undefined" ? localStorage.getItem("chambista_provincia_default") : null
         const res = await fetch(`${API_URL}/ai/analyze`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          signal: aiController.signal,
           body: JSON.stringify({
             text: clean,
             image_base64: base64,
             history: historyPayload.length > 0 ? historyPayload : undefined,
+            fallback_distrito: fallbackDistrito || undefined,
+            fallback_provincia: fallbackProvincia || undefined,
           }),
         })
         if (res.ok) {
@@ -677,9 +811,13 @@ export function AssistantChat({
             clientValidationError =
               "Revisa tu consulta o la imagen adjunta (solo PNG, JPEG o WebP de al menos 32×32 px)."
           }
+        } else {
+          console.warn(`AI endpoint respondió HTTP ${res.status}; activando fallback local seguro.`)
         }
       } catch (err) {
         console.warn("AI Backend fallback mode activo", err)
+      } finally {
+        window.clearTimeout(aiTimeoutId)
       }
 
       if (clientValidationError) {
@@ -700,74 +838,17 @@ export function AssistantChat({
         return
       }
 
-      // Local heuristic fallback ONLY if backend could not respond (network/5xx)
+      // Sin heurística duplicada en frontend: si el backend no responde, pedir reintento sin adivinar oficio
       if (!aiData) {
-        const lower = clean.toLowerCase()
-        const isGreeting = /^(hola|buenos?\s+dias|buenas?\s+tardes|buenas?\s+noches|que\s+tal|gracias)[!.,\s]*$/.test(lower)
-        if (isGreeting && historyPayload.length === 0) {
-          aiData = {
-            intent: "saludo",
-            mensaje_usuario:
-              "¡Hola! Qué gusto saludarte. Cuéntame qué problema tienes en tu hogar o qué especialista necesitas hoy.",
-            categoria: null,
-            urgencia: "baja",
-            tags: [],
-            distrito: null,
-            pasos_solucion: [],
-          }
-        } else {
-          let cat = "gasfiteria"
-          let urg: "alta" | "media" | "baja" = "media"
-          let msg =
-            "Comprendo tu solicitud. He analizado el problema y estos son los técnicos recomendados con mejor valoración:"
-
-          if (lower.includes("luz") || lower.includes("electr") || lower.includes("enchufe") || lower.includes("corto")) {
-            cat = "electricidad"
-            urg = "alta"
-            msg =
-              "Parece un problema eléctrico. Te sugerimos desconectar artefactos sensibles y acudir a un electricista calificado:"
-          } else if (
-            lower.includes("fuga") ||
-            lower.includes("agua") ||
-            lower.includes("baño") ||
-            lower.includes("caño") ||
-            lower.includes("lavadero") ||
-            lower.includes("tuberia")
-          ) {
-            cat = "gasfiteria"
-            urg = "alta"
-            msg =
-              "Para fugas o filtraciones sanitarias, te recomendamos cerrar la llave de paso y contactar de inmediato a estos gasfiteros:"
-          } else if (lower.includes("lavadora") || lower.includes("refrig") || lower.includes("congel") || lower.includes("aire acondicionado")) {
-            cat = "refrigeracion"
-            urg = "media"
-            msg = "Para fallas en línea blanca y refrigeración, estos técnicos especializados pueden ayudarte:"
-          } else if (lower.includes("limp") || lower.includes("desinfec")) {
-            cat = "limpieza"
-            urg = "baja"
-            msg = "Para limpieza integral y mantenimiento de ambientes, aquí tienes especialistas de confianza:"
-          } else if (lower.includes("chapa") || lower.includes("llave") || lower.includes("puerta") || lower.includes("cerraj")) {
-            cat = "cerrajeria"
-            urg = "alta"
-            msg = "En temas de seguridad y cerrajería, estos profesionales brindan atención rápida:"
-          } else if (lower.includes("pint") || lower.includes("pared") || lower.includes("color")) {
-            cat = "pintura"
-            urg = "media"
-            msg = "Para pintura y acabados de primera, estos son los pintores mejor puntuados en la plataforma:"
-          } else if (lower.includes("mueble") || lower.includes("madera") || lower.includes("carpin")) {
-            cat = "carpinteria"
-            urg = "media"
-            msg = "Para trabajos de carpintería y restauración de madera, te recomendamos a los siguientes maestros:"
-          }
-
-          aiData = {
-            intent: "diagnostico",
-            mensaje_usuario: msg,
-            categoria: cat,
-            urgencia: urg,
-            tags: [cat],
-            distrito: null,
-          }
+        aiData = {
+          intent: "aclaracion",
+          mensaje_usuario:
+            "No pude conectarme con el asistente de Chambista en este momento. Por favor intenta nuevamente en unos segundos o elige una categoría rápida desde Inicio.",
+          categoria: null,
+          urgencia: "baja",
+          tags: [],
+          distrito: null,
+          pasos_solucion: [],
         }
       }
 
@@ -804,6 +885,7 @@ export function AssistantChat({
               oficio: aiData.categoria,
               distrito: aiData.distrito,
               tags: aiData.tags,
+              urgencia: aiData.urgencia,
             }),
           })
 
@@ -940,6 +1022,26 @@ export function AssistantChat({
       await new Promise((r) => window.setTimeout(r, 1050))
       if (!mountedRef.current) return
 
+      if (typeof window !== "undefined" && !localStorage.getItem("chambista_token") && aiData?.intent === "diagnostico" && clean) {
+        try {
+          const prevLocal = loadLocalHistory()
+          const nextLocal: AIHistoryItem[] = [
+            {
+              id: uid(),
+              consulta: clean,
+              categoria: aiData.categoria,
+              distrito: aiData.distrito,
+              urgencia: aiData.urgencia,
+              created_at: new Date().toISOString(),
+              days_remaining: 60,
+              localOnly: true,
+            },
+            ...prevLocal,
+          ].slice(0, 30)
+          localStorage.setItem(AI_HISTORY_LOCAL_KEY, JSON.stringify(nextLocal))
+        } catch {}
+      }
+
       setMessages((prev) => [
         ...prev,
         {
@@ -955,8 +1057,10 @@ export function AssistantChat({
             problema: clean,
             distrito: aiData.distrito,
             pasos_solucion: steps,
+            antecedente_misma_categoria: aiData.antecedente_misma_categoria,
             blocked: aiData.blocked,
           },
+          quickReplies: Array.isArray(aiData.quick_replies) ? aiData.quick_replies : undefined,
           timestamp: "Ahora",
         },
       ])
@@ -1003,8 +1107,142 @@ export function AssistantChat({
       ref={sectionRef}
       className="flex-1 min-h-0 flex flex-col w-full bg-background overflow-hidden"
     >
-      {/* ─── Center Stage (Waiting / Sleep / Voice / Short Thinking -> Success) OR Messages Area ─── */}
-      {showCenteredStage ? (
+      {/* Top Action Bar: Historial (60 días) + Nueva consulta */}
+      <div className="shrink-0 border-b border-border/50 bg-background/80 px-3 sm:px-4 py-2">
+        <div className="mx-auto max-w-3xl flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowHistoryTab(false)
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                !showHistoryTab
+                  ? "bg-primary/12 text-primary border border-primary/25"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
+              }`}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              <span>Asistente</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowHistoryTab(true)
+                void loadAIHistory()
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                showHistoryTab
+                  ? "bg-primary/12 text-primary border border-primary/25"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
+              }`}
+            >
+              <History className="size-3.5" aria-hidden="true" />
+              <span>Historial (2 meses)</span>
+            </button>
+          </div>
+          {messages.length > 0 && !showHistoryTab && (
+            <button
+              type="button"
+              onClick={handleResetChat}
+              title="Reiniciar conversación"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-[11px] font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              <span>Nueva consulta</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ─── Historial Tab (Retención 2 meses / 60 días) ─── */}
+      {showHistoryTab ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 [scrollbar-width:thin]">
+          <div className="mx-auto max-w-3xl w-full space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-border bg-card p-4">
+              <div className="space-y-0.5">
+                <h2 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                  <History className="size-4 text-primary" />
+                  Historial de consultas anteriores
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Tus peticiones se guardan automáticamente y se eliminan después de 2 meses (60 días).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistoryTab(false)}
+                className="self-start sm:self-auto rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
+              >
+                Volver al chat
+              </button>
+            </div>
+
+            {loadingHistory ? (
+              <div className="py-10 text-center text-xs text-muted-foreground">Cargando historial...</div>
+            ) : historyItems.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border bg-card/50 p-8 text-center space-y-2">
+                <Clock className="size-7 text-muted-foreground/60 mx-auto" />
+                <p className="text-sm font-bold text-foreground">Aún no tienes peticiones guardadas</p>
+                <p className="text-xs text-muted-foreground">
+                  Cuando realices un diagnóstico con Bloub, aparecerá aquí durante 60 días para dar continuidad a tus casos.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {historyItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-xs"
+                  >
+                    <div className="min-w-0 space-y-1.5">
+                      <p className="text-sm font-semibold text-foreground line-clamp-2">{item.consulta}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {item.categoria && (
+                          <span className="rounded-lg bg-primary/10 px-2 py-0.5 font-bold text-primary capitalize">
+                            {item.categoria}
+                          </span>
+                        )}
+                        {item.distrito && (
+                          <span className="rounded-lg bg-muted px-2 py-0.5 font-medium text-muted-foreground">
+                            {item.distrito}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <Clock className="size-3" />
+                          {typeof item.days_remaining === "number"
+                            ? `Se elimina en ${item.days_remaining} días`
+                            : "Retención 60 días"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowHistoryTab(false)
+                          void send(item.consulta, null)
+                        }}
+                        className="rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 active:scale-95"
+                      >
+                        Consultar de nuevo
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Eliminar petición del historial"
+                        onClick={() => void deleteHistoryItem(item.id, item.localOnly)}
+                        className="flex size-8 items-center justify-center rounded-xl border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : showCenteredStage ? (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-6 flex flex-col items-center justify-center [scrollbar-width:thin]">
           <div className="mx-auto max-w-md w-full flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-300">
             {/* Interactive Centered Chambista Logo Avatar Stage */}
@@ -1145,21 +1383,9 @@ export function AssistantChat({
           className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-3.5 [scrollbar-width:thin]"
         >
           <div className="mx-auto max-w-3xl w-full space-y-3.5">
-            {messages.length > 0 && (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleResetChat}
-                  title="Reiniciar conversación"
-                  className="inline-flex min-h-[44px] sm:min-h-8 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1 text-[11px] font-bold text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <RotateCcw className="size-3" aria-hidden="true" />
-                  <span>Nueva consulta</span>
-                </button>
-              </div>
-            )}
-            {messages.map((msg) => {
+            {messages.map((msg, msgIdx) => {
               const isAI = msg.role === "assistant"
+              const isLastMsg = msgIdx === messages.length - 1
 
               return (
                 <div
@@ -1218,6 +1444,32 @@ export function AssistantChat({
                         </div>
                       )}
                     </div>
+
+                    {/* Continuity pill when matching previous request in same category */}
+                    {isAI && msg.diagnostic?.antecedente_misma_categoria && (
+                      <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                        <span className="truncate">
+                          Continuidad de historial: &ldquo;{msg.diagnostic.antecedente_misma_categoria}&rdquo;
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Quick Reply Chips on last assistant message */}
+                    {isAI && isLastMsg && msg.quickReplies && msg.quickReplies.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {msg.quickReplies.map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => void send(chip, null)}
+                            className="inline-flex items-center rounded-xl border border-primary/30 bg-primary/8 px-3 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/15 active:scale-95"
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
                     {/* 3 Steps Solution Cards */}
                     {msg.diagnostic?.pasos_solucion &&

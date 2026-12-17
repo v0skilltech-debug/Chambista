@@ -5,6 +5,8 @@ from sqlalchemy import func, or_
 from database import get_db, strip_accents
 import models
 import schemas
+from services.ubigeo_service import DISTRICT_TO_CITY
+from services.taxonomy import normalize_category
 
 router = APIRouter()
 
@@ -20,58 +22,6 @@ DISTRICT_ALIAS_TO_SEARCH: dict[str, str] = {
     "alto selva alegre": "selva alegre",
     "asa": "selva alegre",
     "magdalena del mar": "magdalena",
-}
-
-DISTRICT_TO_CITY: dict[str, str] = {
-    # Arequipa
-    "cayma": "arequipa",
-    "yanahuara": "arequipa",
-    "cerro colorado": "arequipa",
-    "selva alegre": "arequipa",
-    "alto selva alegre": "arequipa",
-    "jlbyr": "arequipa",
-    "bustamante": "arequipa",
-    "jose luis bustamante": "arequipa",
-    "jose luis bustamante y rivero": "arequipa",
-    "paucarpata": "arequipa",
-    "socabaya": "arequipa",
-    "mariano melgar": "arequipa",
-    "hunter": "arequipa",
-    "arequipa": "arequipa",
-    # Lima
-    "miraflores": "lima",
-    "san isidro": "lima",
-    "surco": "lima",
-    "santiago de surco": "lima",
-    "san borja": "lima",
-    "la molina": "lima",
-    "barranco": "lima",
-    "magdalena": "lima",
-    "magdalena del mar": "lima",
-    "san miguel": "lima",
-    "jesus maria": "lima",
-    "lince": "lima",
-    "surquillo": "lima",
-    "los olivos": "lima",
-    "san martin de porres": "lima",
-    "ate": "lima",
-    "chorrillos": "lima",
-    "lima": "lima",
-    # Cusco
-    "wanchaq": "cusco",
-    "san sebastian": "cusco",
-    "san jeronimo": "cusco",
-    "cusco": "cusco",
-    # Trujillo
-    "huanchaco": "trujillo",
-    "moche": "trujillo",
-    "victor larco": "trujillo",
-    "trujillo": "trujillo",
-    # Piura
-    "castilla": "piura",
-    "catacaos": "piura",
-    "sullana": "piura",
-    "piura": "piura",
 }
 
 
@@ -137,7 +87,8 @@ def search_providers(req: schemas.SearchRequest, db: Session = Depends(get_db)):
     )
 
     if req.oficio:
-        oficio_clean = strip_accents(req.oficio)[:60]
+        canonical_cat = normalize_category(req.oficio)
+        oficio_clean = canonical_cat or strip_accents(req.oficio)[:60]
         if oficio_clean:
             base_query = base_query.filter(
                 _normalized_text(models.PerfilPrestador.oficio_principal, is_sqlite).like(
@@ -150,6 +101,8 @@ def search_providers(req: schemas.SearchRequest, db: Session = Depends(get_db)):
 
     tags_list = req.tags or []
     results = []
+    exact_dist_match = False
+    search_dist = ""
 
     if req.distrito:
         raw_dist = strip_accents(req.distrito)
@@ -163,8 +116,10 @@ def search_providers(req: schemas.SearchRequest, db: Session = Depends(get_db)):
                 )
             )
             results = _apply_tags_filter(dist_query, tags_list, is_sqlite)
+            if results:
+                exact_dist_match = True
 
-        # Cascada a nivel de ciudad si no hubo técnicos exactamente en ese distrito
+        # Cascada a nivel de ciudad/provincia si no hubo técnicos exactamente en ese distrito
         if not results and dist_key:
             city = DISTRICT_TO_CITY.get(dist_key) or DISTRICT_TO_CITY.get(search_dist)
             if city:
@@ -178,7 +133,10 @@ def search_providers(req: schemas.SearchRequest, db: Session = Depends(get_db)):
         has_other_filter = bool(req.oficio or req.distrito or req.precio_maximo or req.rating_minimo)
         results = _apply_tags_filter(base_query, tags_list, is_sqlite, allow_empty_fallback=has_other_filter)
 
-    final_results = []
+    norm_tags = [strip_accents(t).strip() for t in tags_list if len(strip_accents(t).strip()) >= 2]
+    is_urgent = (req.urgencia or "").strip().lower() == "alta"
+
+    scored_results: list[tuple[float, dict]] = []
     for user, perfil, avg_rating, total_reviews in results:
         rating_val = round(avg_rating, 1) if avg_rating is not None else 0.0
         reviews_count = total_reviews if total_reviews is not None else 0
@@ -195,17 +153,38 @@ def search_providers(req: schemas.SearchRequest, db: Session = Depends(get_db)):
         if req.precio_maximo and precio_val > req.precio_maximo:
             continue
 
-        final_results.append({
-            "id": user.id,
-            "nombre": f"{user.nombre} {user.apellidos or ''}".strip(),
-            "telefono": user.telefono,
-            "oficios": perfil.oficio_principal or "Servicios Generales",
-            "zonas_atencion": perfil.zonas_atencion or "Lima",
-            "rating": rating_val,
-            "reviews": reviews_count,
-            "precio_desde": precio_val,
-            "avatar": perfil.foto_perfil or "/placeholder.svg",
-            "urgencia_atendida": "Sí" if perfil.atiende_emergencias else "No",
-        })
+        # Ranking ponderado: cercanía + tags + rating + volumen de reseñas + emergencias
+        score = 0.0
+        zonas_norm = strip_accents(perfil.zonas_atencion or "")
+        if search_dist and search_dist in zonas_norm:
+            score += 35.0
+        elif req.distrito or exact_dist_match:
+            score += 15.0
 
-    return final_results
+        perfil_blob = strip_accents(f"{perfil.oficio_principal or ''} {perfil.servicios or ''} {perfil.descripcion or ''}")
+        if norm_tags and any(t in perfil_blob for t in norm_tags):
+            score += 20.0
+
+        score += min(rating_val, 5.0) * 6.0
+        score += min(reviews_count, 20) * 0.5
+        if perfil.atiende_emergencias:
+            score += 10.0 if is_urgent else 3.0
+
+        scored_results.append((
+            score,
+            {
+                "id": user.id,
+                "nombre": f"{user.nombre} {user.apellidos or ''}".strip(),
+                "telefono": user.telefono,
+                "oficios": perfil.oficio_principal or "Servicios Generales",
+                "zonas_atencion": perfil.zonas_atencion or "Lima",
+                "rating": rating_val,
+                "reviews": reviews_count,
+                "precio_desde": precio_val,
+                "avatar": perfil.foto_perfil or "/placeholder.svg",
+                "urgencia_atendida": "Sí" if perfil.atiende_emergencias else "No",
+            },
+        ))
+
+    scored_results.sort(key=lambda item: item[0], reverse=True)
+    return [item[1] for item in scored_results]

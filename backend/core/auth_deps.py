@@ -24,3 +24,29 @@ def get_current_user(authorization: Optional[str] = Header(None), db: Session = 
         return user
     except (ValueError, AttributeError):
         raise HTTPException(status_code=401, detail="Formato de token inválido.")
+
+
+def get_optional_current_user(
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+) -> Optional[models.Usuario]:
+    """Dependency opcional: retorna el Usuario si trae Bearer JWT válido, o None si es invitado."""
+    if not authorization:
+        return None
+    try:
+        scheme, token = authorization.split(" ")
+        if scheme.lower() != "bearer":
+            return None
+        payload = decode_access_token(token)
+        if not payload:
+            return None
+        email: str = payload.get("sub")
+        if not email:
+            return None
+        return (
+            db.query(models.Usuario)
+            .filter(models.Usuario.email == email.lower(), models.Usuario.activo == True)
+            .first()
+        )
+    except (ValueError, AttributeError):
+        return None

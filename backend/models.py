@@ -90,7 +90,8 @@ class Conversacion(Base):
     __tablename__ = "conversaciones"
 
     id = Column(Integer, primary_key=True, index=True)
-    # For MVP: store username strings. Later migrate to FK usuario_id
+    cliente_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True, index=True)
+    # Legacy display name / email for compatibility; ownership uses cliente_id
     cliente_username = Column(String, index=True)
     prestador_id = Column(String, index=True)  # matches Provider.id from frontend data
     prestador_nombre = Column(String)
@@ -128,6 +129,11 @@ class Booking(Base):
     direccion = Column(String, nullable=True)
     descripcion = Column(Text, nullable=True)
     fotos = Column(Text, nullable=True) # URLs separadas por comas
+    horario_flexible = Column(Boolean, default=False) # True si no puede elegir hora / no tiene registro fijo
+    cotizacion_solicitada = Column(Boolean, default=False)
+    cotizacion_detalle = Column(Text, nullable=True)
+    cotizacion_monto = Column(Float, nullable=True)
+    cotizacion_estado = Column(String, nullable=True) # solicitada, enviada, aceptada
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     cliente = relationship("Usuario", foreign_keys=[cliente_id])
@@ -188,6 +194,36 @@ class PaymentCard(Base):
     exp_month = Column(Integer)
     exp_year = Column(Integer)
     cardholder = Column(String)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("Usuario", foreign_keys=[user_id])
+
+
+class ProviderBlock(Base):
+    __tablename__ = "provider_blocks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    provider_id = Column(Integer, ForeignKey("usuarios.id"), index=True)
+    titulo = Column(String, nullable=False)
+    fecha = Column(String, nullable=True)  # YYYY-MM-DD opcional (null = diario / rango)
+    hora = Column(String, nullable=True)   # HH:MM opcional
+    rango = Column(String, nullable=True)
+    tipo = Column(String, default="bloqueo")  # bloqueo | vacaciones
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    provider = relationship("Usuario", foreign_keys=[provider_id])
+
+
+class AIRequestLog(Base):
+    __tablename__ = "ai_request_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True, index=True)
+    consulta = Column(Text, nullable=False)
+    intent = Column(String, nullable=False)
+    categoria = Column(String, nullable=True, index=True)
+    distrito = Column(String, nullable=True)
+    urgencia = Column(String, default="media")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("Usuario", foreign_keys=[user_id])

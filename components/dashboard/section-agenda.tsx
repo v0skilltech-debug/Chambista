@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useProviderDashboard } from "@/lib/api/hooks"
+import { apiClient } from "@/lib/api/client"
 
 type SlotEstado = 'libre' | 'ocupado' | 'bloqueado'
 
@@ -18,9 +19,10 @@ type HorarioSlot = {
 }
 
 type Bloqueo = {
-  id: string
+  id: string | number
   titulo: string
   rango: string
+  hora?: string | null
   tipo: 'vacaciones' | 'bloqueo'
 }
 
@@ -54,15 +56,42 @@ export function SectionAgenda() {
   const [blockRange, setBlockRange] = useState("")
   const [blockType, setBlockType] = useState<'vacaciones' | 'bloqueo'>('bloqueo')
 
-  // Load from localStorage on mount
+  // Load from backend (or localStorage fallback) on mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    const loadLocal = () => {
+      if (typeof window === "undefined") return
       const storedSlots = localStorage.getItem("chambista_agenda_slots")
       const storedBloqueos = localStorage.getItem("chambista_agenda_bloqueos")
-      
       setSlots(storedSlots ? JSON.parse(storedSlots) : DEFAULT_SLOTS)
       setBloqueos(storedBloqueos ? JSON.parse(storedBloqueos) : DEFAULT_BLOQUEOS)
     }
+    loadLocal()
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    if (!token) return
+
+    apiClient
+      .get("/providers/me/blocks")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return
+        const serverBlocks: Bloqueo[] = res.data.map((b: any) => ({
+          id: b.id,
+          titulo: b.titulo,
+          rango: b.rango || b.hora || "Bloqueo",
+          hora: b.hora,
+          tipo: b.tipo === "vacaciones" ? "vacaciones" : "bloqueo",
+        }))
+        setBloqueos(serverBlocks)
+        const blockedHourSet = new Set(serverBlocks.map((b) => b.hora).filter(Boolean))
+        setSlots(
+          DEFAULT_SLOTS.map((s) =>
+            blockedHourSet.has(s.hora)
+              ? { ...s, estado: "bloqueado", titulo: "Bloqueado" }
+              : { ...s, estado: s.hora === "13:00" && !blockedHourSet.size ? s.estado : "libre" }
+          )
+        )
+      })
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -112,14 +141,16 @@ export function SectionAgenda() {
 
   const combinedSlots = getCombinedSlots()
 
-  // Toggle slot state between Libre and Bloqueado (only if not occupied by backend job)
-  const handleToggleSlot = (hora: string) => {
+  // Toggle slot state between Libre and Bloqueado (persisted to backend when authenticated)
+  const handleToggleSlot = async (hora: string) => {
     const target = combinedSlots.find(c => c.hora === hora)
     if (target?.estado === 'ocupado') return // Can't touch active bookings
 
+    const currentSlot = slots.find((s) => s.hora === hora)
+    const nextEstado: SlotEstado = currentSlot?.estado === 'libre' ? 'bloqueado' : 'libre'
+
     const updated = slots.map((s) => {
       if (s.hora === hora) {
-        const nextEstado: SlotEstado = s.estado === 'libre' ? 'bloqueado' : 'libre'
         return {
           ...s,
           estado: nextEstado,
@@ -129,15 +160,58 @@ export function SectionAgenda() {
       return s
     })
     saveSlots(updated)
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    if (!token) return
+
+    try {
+      if (nextEstado === "bloqueado") {
+        const { data: created } = await apiClient.post("/providers/me/blocks", {
+          titulo: "Horario bloqueado",
+          hora,
+          rango: hora,
+          tipo: "bloqueo",
+        })
+        if (created?.id) {
+          saveBloqueos([
+            { id: created.id, titulo: created.titulo, rango: created.rango || hora, hora: created.hora, tipo: "bloqueo" },
+            ...bloqueos.filter((b) => b.hora !== hora),
+          ])
+        }
+      } else {
+        const match = bloqueos.find((b) => b.hora === hora && typeof b.id === "number")
+        if (match) {
+          await apiClient.delete(`/providers/me/blocks/${match.id}`)
+          saveBloqueos(bloqueos.filter((b) => b.id !== match.id))
+        }
+      }
+    } catch {
+      // Keep local update if offline
+    }
   }
 
   // Add block/vacation list item
-  const handleAddBlock = (e: React.FormEvent) => {
+  const handleAddBlock = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!blockTitle.trim() || !blockRange.trim()) return
 
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    let createdId: string | number = `b-${Date.now()}`
+    if (token) {
+      try {
+        const { data: created } = await apiClient.post("/providers/me/blocks", {
+          titulo: blockTitle.trim(),
+          rango: blockRange.trim(),
+          tipo: blockType,
+        })
+        if (created?.id) createdId = created.id
+      } catch {
+        // fallback to local id
+      }
+    }
+
     const newBlock: Bloqueo = {
-      id: `b-${Date.now()}`,
+      id: createdId,
       titulo: blockTitle.trim(),
       rango: blockRange.trim(),
       tipo: blockType
@@ -145,15 +219,22 @@ export function SectionAgenda() {
 
     const updated = [newBlock, ...bloqueos]
     saveBloqueos(updated)
-    
-    // Also toggle the corresponding hours as blocked if it matches the text title or ranges
+
     setBlockTitle("")
     setBlockRange("")
     setShowAddBlock(false)
   }
 
   // Delete block item
-  const handleDeleteBlock = (id: string) => {
+  const handleDeleteBlock = async (id: string | number) => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
+    if (token && typeof id === "number") {
+      try {
+        await apiClient.delete(`/providers/me/blocks/${id}`)
+      } catch {
+        // ignore if offline
+      }
+    }
     const updated = bloqueos.filter(b => b.id !== id)
     saveBloqueos(updated)
   }

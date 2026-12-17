@@ -76,6 +76,27 @@ export function BookingModal({
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState(false)
+  const [blockedHours, setBlockedHours] = useState<string[]>([])
+
+  // Fetch provider availability (booked or manually blocked hours) for selected date
+  useEffect(() => {
+    const pid = Number(provider.id)
+    if (!Number.isFinite(pid) || pid <= 0 || !fecha) {
+      setBlockedHours([])
+      return
+    }
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+    fetch(`${apiBase}/api/providers/${pid}/availability?fecha=${encodeURIComponent(fecha)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.blocked_hours)) {
+          setBlockedHours(d.blocked_hours)
+        } else {
+          setBlockedHours([])
+        }
+      })
+      .catch(() => setBlockedHours([]))
+  }, [provider.id, fecha])
 
   // Prefill client address from profile
   useEffect(() => {
@@ -119,6 +140,7 @@ export function BookingModal({
   }, [onClose])
 
   const isPastSlot = (slot: string) => fecha === todayStr && slot <= currentTimeStr
+  const isSlotUnavailable = (slot: string) => isPastSlot(slot) || blockedHours.includes(slot)
 
   const handleTimeChange = (val: string) => {
     setErrorMsg(null)
@@ -235,8 +257,13 @@ export function BookingModal({
       window.setTimeout(() => {
         onSuccess()
       }, 1150)
-    } catch {
-      setErrorMsg("No pudimos procesar tu solicitud. Intenta nuevamente en unos segundos.")
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail
+      setErrorMsg(
+        typeof detail === "string"
+          ? detail
+          : "No pudimos procesar tu solicitud. Intenta nuevamente en unos segundos."
+      )
     } finally {
       setLoading(false)
     }
@@ -412,13 +439,15 @@ export function BookingModal({
                 </label>
                 <div className="grid grid-cols-5 gap-1.5">
                   {TIME_SLOTS.map((slot) => {
-                    const disabled = isPastSlot(slot)
+                    const disabled = isSlotUnavailable(slot)
+                    const isBlockedByProvider = blockedHours.includes(slot)
                     const active = hora === slot
                     return (
                       <button
                         key={slot}
                         type="button"
                         disabled={disabled}
+                        title={isBlockedByProvider ? "Horario ocupado o bloqueado por el técnico" : undefined}
                         onClick={() => handleTimeChange(slot)}
                         className={`rounded-xl border py-1.5 text-xs font-bold transition ${
                           disabled
@@ -489,7 +518,7 @@ export function BookingModal({
               <div className="flex items-start gap-2.5 rounded-xl border border-[#00B6CE]/25 bg-[#00DCE1]/[0.07] px-3 py-2.5 text-[11px] text-foreground/85">
                 <Handshake className="size-4 shrink-0 text-[#00A8C2] mt-0.5" />
                 <span>
-                  <strong>Sin cobro con tarjeta:</strong> coordinas el presupuesto y el pago
+                  <strong>Visita desde S/ {provider.priceFrom || 50}:</strong> coordinas el presupuesto final y el pago
                   directamente con el técnico al finalizar el trabajo.
                 </span>
               </div>
