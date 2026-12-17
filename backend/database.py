@@ -8,8 +8,8 @@ _BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(_BASE_DIR / ".env")
 load_dotenv(_BASE_DIR.parent / ".env")
 
-# Default local connection, user should update if needed
-raw_url = os.getenv("DATABASE_URL", "sqlite:///./chambista.db")
+# Conexión interna directa (sin API externa de BD): prioriza red privada de Railway, luego DATABASE_URL, luego SQLite local
+raw_url = os.getenv("DATABASE_PRIVATE_URL") or os.getenv("DATABASE_URL") or "sqlite:///./chambista.db"
 if raw_url.startswith("sqlite:///"):
     base_dir = os.path.dirname(os.path.abspath(__file__))
     db_path = os.path.join(base_dir, "chambista.db")

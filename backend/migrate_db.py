@@ -9,6 +9,13 @@ from database import engine, Base
 from sqlalchemy import text
 
 def run_migration():
+    if os.getenv("RESET_DB_ON_STARTUP", "").lower() == "true":
+        print("RESET_DB_ON_STARTUP=true -> Reiniciando base de datos desde 0...")
+        Base.metadata.drop_all(bind=engine)
+        Base.metadata.create_all(bind=engine)
+        print("Base de datos reiniciada desde 0 con éxito.")
+        return
+
     print("Iniciando migración de base de datos en caliente...")
     statements = [
         ("usuarios.departamento", "ALTER TABLE usuarios ADD COLUMN departamento VARCHAR;"),
