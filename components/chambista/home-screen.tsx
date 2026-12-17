@@ -102,7 +102,7 @@ export function HomeScreen({
     const controller = new AbortController()
     const timeoutId = window.setTimeout(() => controller.abort(), 8000)
 
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/providers/`, {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/providers/`, {
       signal: controller.signal,
     })
       .then((r) => r.json())

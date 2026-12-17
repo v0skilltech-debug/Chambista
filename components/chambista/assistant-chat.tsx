@@ -373,7 +373,7 @@ export function AssistantChat({
     try {
       const API_URL = process.env.NEXT_PUBLIC_API_URL
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
-        : "http://localhost:8000/api"
+        : "/api"
       const res = await fetch(`${API_URL}/ai/history`, {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -407,7 +407,7 @@ export function AssistantChat({
     try {
       const API_URL = process.env.NEXT_PUBLIC_API_URL
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
-        : "http://localhost:8000/api"
+        : "/api"
       await fetch(`${API_URL}/ai/history/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
@@ -611,7 +611,7 @@ export function AssistantChat({
       const startedAt = Date.now()
       const API_URL = process.env.NEXT_PUBLIC_API_URL
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
-        : "http://localhost:8000/api"
+        : "/api"
 
       fetch(`${API_URL}/search/`, {
         method: "POST",
@@ -765,7 +765,7 @@ export function AssistantChat({
     try {
       const API_URL = process.env.NEXT_PUBLIC_API_URL
         ? `${process.env.NEXT_PUBLIC_API_URL}/api`
-        : "http://localhost:8000/api"
+        : "/api"
 
       // 1. Analyze issue with AI (with conversation history & timeout)
       let aiData: any = null

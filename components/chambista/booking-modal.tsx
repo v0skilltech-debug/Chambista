@@ -85,7 +85,7 @@ export function BookingModal({
       setBlockedHours([])
       return
     }
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || ""
     fetch(`${apiBase}/api/providers/${pid}/availability?fecha=${encodeURIComponent(fecha)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -217,7 +217,7 @@ export function BookingModal({
         const token =
           typeof window !== "undefined" ? localStorage.getItem("chambista_token") : null
         const authHeaders: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {}
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || ""
 
         const convRes = await fetch(`${apiBase}/api/chat/conversaciones`, {
           method: "POST",

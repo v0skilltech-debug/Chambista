@@ -760,7 +760,7 @@ function ProfileView({
         setFavoriteProviders([])
         return
       }
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
       const res = await fetch(`${apiBase}/api/providers/`)
       if (res.ok) {
         const allProviders = await res.json()
@@ -798,7 +798,7 @@ function ProfileView({
     }
     setLoadingReviews(true)
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
       const res = await fetch(`${apiBase}/api/clientes/reviews`, {
         headers: { Authorization: `Bearer ${token}` }
       })
