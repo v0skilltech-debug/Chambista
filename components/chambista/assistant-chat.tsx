@@ -1477,32 +1477,64 @@ export function AssistantChat({
                         <SolutionStepsCard steps={msg.diagnostic.pasos_solucion} />
                       )}
 
-                    {/* Recommended Specialists Cards Grid */}
-                    {msg.providers && msg.providers.length > 0 && (
-                      <div className="mt-4 flex w-full flex-col gap-3">
-                        <div className="flex items-center justify-between px-1">
-                          <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                            <ShieldCheck className="size-4 text-emerald-600" />
-                            Especialistas recomendados ({msg.providers.length})
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            Calificación 4.5+ ★
-                          </span>
-                        </div>
+                    {/* Recommended Specialists Cards Grid (Independientes y Empresas por separado) */}
+                    {msg.providers && msg.providers.length > 0 && (() => {
+                      const independientes = msg.providers.filter((p) => !p.isEmpresa)
+                      const empresas = msg.providers.filter((p) => p.isEmpresa)
+                      return (
+                        <div className="mt-4 flex w-full flex-col gap-4">
+                          {independientes.length > 0 && (
+                            <div className="flex flex-col gap-2.5">
+                              <div className="flex items-center justify-between px-1">
+                                <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                                  <ShieldCheck className="size-4 text-emerald-600" />
+                                  Especialistas independientes ({independientes.length})
+                                </span>
+                                <span className="text-[11px] text-muted-foreground">
+                                  Calificación 4.5+ ★
+                                </span>
+                              </div>
+                              <div className={`grid gap-3 ${independientes.length > 1 ? "md:grid-cols-2" : "grid-cols-1"}`}>
+                                {independientes.map((p) => (
+                                  <ProviderCard
+                                    key={p.id}
+                                    provider={p}
+                                    onSelect={onSelectProvider}
+                                    onMessage={onMessageProvider}
+                                    variant="detailed"
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
-                        <div className={`grid gap-3 ${msg.providers.length > 1 ? "md:grid-cols-2" : "grid-cols-1"}`}>
-                          {msg.providers.map((p) => (
-                            <ProviderCard
-                              key={p.id}
-                              provider={p}
-                              onSelect={onSelectProvider}
-                              onMessage={onMessageProvider}
-                              variant="detailed"
-                            />
-                          ))}
+                          {empresas.length > 0 && (
+                            <div className="flex flex-col gap-2.5">
+                              <div className="flex items-center justify-between px-1">
+                                <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                                  <ShieldCheck className="size-4 text-blue-600" />
+                                  Empresas recomendadas ({empresas.length})
+                                </span>
+                                <span className="text-[11px] text-muted-foreground">
+                                  Calificación 4.5+ ★
+                                </span>
+                              </div>
+                              <div className={`grid gap-3 ${empresas.length > 1 ? "md:grid-cols-2" : "grid-cols-1"}`}>
+                                {empresas.map((p) => (
+                                  <ProviderCard
+                                    key={p.id}
+                                    provider={p}
+                                    onSelect={onSelectProvider}
+                                    onMessage={onMessageProvider}
+                                    variant="detailed"
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
+                      )
+                    })()}
                   </div>
                 </div>
               )

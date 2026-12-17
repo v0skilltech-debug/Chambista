@@ -18,57 +18,6 @@ type ProviderFromDB = {
   foto_perfil: string | null
 }
 
-const DEFAULT_FEATURED: ProviderFromDB[] = [
-  {
-    id: 1,
-    nombre: "Alonso Medina",
-    oficio_principal: "Gasfitería & Plomería",
-    zonas_atencion: "Arequipa · Cayma · Yanahuara",
-    rating: 4.9,
-    foto_perfil: "/providers/alonso-medina.png",
-  },
-  {
-    id: 2,
-    nombre: "Camila Vargas",
-    oficio_principal: "Electricidad Certificada",
-    zonas_atencion: "Cerro Colorado · Yanahuara",
-    rating: 4.8,
-    foto_perfil: "/providers/camila-vargas.png",
-  },
-  {
-    id: 3,
-    nombre: "Bruno Cáceres",
-    oficio_principal: "Cerrajería & Seguridad",
-    zonas_atencion: "José Luis Bustamante · Centro",
-    rating: 5.0,
-    foto_perfil: "/providers/bruno-caceres.png",
-  },
-  {
-    id: 4,
-    nombre: "Elena Rivera",
-    oficio_principal: "Limpieza Profunda & Desinfección",
-    zonas_atencion: "Miraflores · Yanahuara · Cayma",
-    rating: 4.9,
-    foto_perfil: "/providers/elena-rivera.png",
-  },
-  {
-    id: 5,
-    nombre: "Jorge Delgado",
-    oficio_principal: "Carpintería & Melamina",
-    zonas_atencion: "Arequipa · Toda la ciudad",
-    rating: 4.7,
-    foto_perfil: "/providers/jorge-delgado.png",
-  },
-  {
-    id: 6,
-    nombre: "Lucas Condori",
-    oficio_principal: "Pintura & Acabados",
-    zonas_atencion: "Cayma · Cerro Colorado",
-    rating: 4.8,
-    foto_perfil: "/providers/lucas-condori.png",
-  },
-]
-
 const QUICK_SEARCH_TAGS = [
   "Fuga de agua",
   "Tablero eléctrico",
@@ -93,8 +42,8 @@ export function HomeScreen({
   onSearchQuery?: (query: string) => void
   locationLabel?: string
 }) {
-  const [featured, setFeatured] = useState<ProviderFromDB[]>(() => cachedFeaturedProviders || DEFAULT_FEATURED)
-  const [loadingProviders, setLoadingProviders] = useState(false)
+  const [featured, setFeatured] = useState<ProviderFromDB[]>(() => cachedFeaturedProviders || [])
+  const [loadingProviders, setLoadingProviders] = useState(() => !cachedFeaturedProviders)
   const [quickQuery, setQuickQuery] = useState("")
 
   useEffect(() => {
@@ -102,18 +51,17 @@ export function HomeScreen({
     const controller = new AbortController()
     const timeoutId = window.setTimeout(() => controller.abort(), 8000)
 
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/providers/`, {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/providers/`, {
       signal: controller.signal,
     })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          cachedFeaturedProviders = data.slice(0, 6)
-          setFeatured(cachedFeaturedProviders)
-        }
+        const list = Array.isArray(data) ? data.slice(0, 6) : []
+        cachedFeaturedProviders = list
+        setFeatured(list)
       })
       .catch(() => {
-        // Mantiene DEFAULT_FEATURED con fotos oficiales
+        setFeatured([])
       })
       .finally(() => {
         window.clearTimeout(timeoutId)
@@ -227,6 +175,15 @@ export function HomeScreen({
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-32 rounded-2xl bg-muted animate-pulse" />
             ))}
+          </div>
+        ) : featured.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card/60 p-6 text-center space-y-2">
+            <p className="text-sm font-bold text-foreground">
+              Aún no hay especialistas independientes registrados en la base de datos
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Cuando se registren técnicos independientes reales, aparecerán aquí automáticamente.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">

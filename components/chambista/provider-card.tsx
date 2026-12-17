@@ -62,7 +62,12 @@ export function ProviderCard({
       >
         <div className="flex items-start gap-3.5">
           <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-sm font-extrabold text-foreground">
-            {!imgError ? (
+            {provider.isEmpresa ? (
+              <div className="flex flex-col items-center justify-center gap-0.5 text-primary">
+                <Building2 className="size-6" aria-hidden="true" />
+                <span className="text-[10px] font-bold tracking-wider uppercase">{getInitials(provider.name)}</span>
+              </div>
+            ) : !imgError ? (
               <img
                 src={photoSrc}
                 alt={`Foto de ${provider.name}`}
@@ -137,7 +142,12 @@ export function ProviderCard({
     >
       <div className="flex items-start gap-3.5">
         <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-base font-extrabold text-foreground">
-          {!imgError ? (
+          {provider.isEmpresa ? (
+            <div className="flex flex-col items-center justify-center gap-0.5 text-primary">
+              <Building2 className="size-6" aria-hidden="true" />
+              <span className="text-[10px] font-bold tracking-wider uppercase">{getInitials(provider.name)}</span>
+            </div>
+          ) : !imgError ? (
             <img
               src={photoSrc}
               alt={provider.name}

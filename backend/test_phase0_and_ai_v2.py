@@ -158,6 +158,15 @@ def run_suite():
             f"model={emg_res.get('model_used')}, dist={emg_res.get('distrito')}",
         )
 
+        prov_perfil = models.PerfilPrestador(
+            usuario_id=prov.id,
+            oficio_principal="Gasfitería",
+            servicios="Gasfitería",
+            zonas_atencion="Cayma",
+            atiende_emergencias=True,
+        )
+        db.add(prov_perfil)
+        db.commit()
         sr_res = client.post("/api/search/", json={"oficio": "plomeria", "distrito": "Cayma", "urgencia": "alta"})
         r.check("F2_SEARCH", "Search normaliza sinónimo 'plomeria'->gasfiteria y rankea", sr_res.status_code == 200 and len(sr_res.json()) > 0, f"hits={len(sr_res.json())}")
 
@@ -218,6 +227,7 @@ def run_suite():
                 db.query(models.Notification).filter(models.Notification.user_id.in_(created_users)).delete(synchronize_session=False)
                 db.query(models.Booking).filter(models.Booking.id.in_(created_bookings)).delete(synchronize_session=False)
             if created_users:
+                db.query(models.PerfilPrestador).filter(models.PerfilPrestador.usuario_id.in_(created_users)).delete(synchronize_session=False)
                 db.query(models.AIRequestLog).filter(models.AIRequestLog.user_id.in_(created_users)).delete(synchronize_session=False)
                 db.query(models.PaymentCard).filter(models.PaymentCard.user_id.in_(created_users)).delete(synchronize_session=False)
                 db.query(models.Usuario).filter(models.Usuario.id.in_(created_users)).delete(synchronize_session=False)
