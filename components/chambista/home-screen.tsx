@@ -15,6 +15,9 @@ type ProviderFromDB = {
   oficio_principal: string | null
   zonas_atencion: string | null
   rating: number
+  reviews?: number
+  precio_desde?: number
+  descripcion?: string | null
   foto_perfil: string | null
 }
 
@@ -51,7 +54,7 @@ export function HomeScreen({
     const controller = new AbortController()
     const timeoutId = window.setTimeout(() => controller.abort(), 8000)
 
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/providers/`, {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/providers/`, {
       signal: controller.signal,
     })
       .then((r) => (r.ok ? r.json() : []))
@@ -194,14 +197,14 @@ export function HomeScreen({
                 trade: p.oficio_principal || "Técnico",
                 categoryName: p.oficio_principal || "Técnico",
                 rating: p.rating,
-                reviews: 0,
+                reviews: p.reviews ?? 0,
                 zone: p.zonas_atencion || "Arequipa, Perú",
-                priceFrom: 50,
+                priceFrom: p.precio_desde ?? 50,
                 photo: p.foto_perfil || undefined,
                 verified: true,
                 featured: true,
                 responseTime: "< 30 min",
-                tagline: `Especialista en ${p.oficio_principal || "servicios del hogar"}`,
+                tagline: p.descripcion || `Especialista en ${p.oficio_principal || "servicios del hogar"}`,
               }
               return (
                 <ProviderCard

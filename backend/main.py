@@ -2,11 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
 from migrate_db import run_migration
+from seed_initial_providers import ensure_initial_providers
 from routers import auth, ai, conversations, clientes, providers, search, bookings, reviews, payments, notifications, dashboard
 
 run_migration()
+ensure_initial_providers()
 
-app = FastAPI(title="Chambista API Modular")
+app = FastAPI(title="Chambista API Modular", redirect_slashes=False)
 
 import logging
 import os

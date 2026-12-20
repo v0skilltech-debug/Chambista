@@ -8,6 +8,7 @@ import models
 router = APIRouter()
 
 
+@router.get("", include_in_schema=False)
 @router.get("/")
 def get_notifications(
     user_id: Optional[int] = None,

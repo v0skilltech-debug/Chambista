@@ -962,9 +962,11 @@ export function AssistantChat({
               ? [...exactMatches, ...catMatches]
               : catMatches.length > 0
                 ? catMatches
-                : distMatches.length > 0
+                : !catKey && distMatches.length > 0
                   ? distMatches
-                  : EMPRESAS_LIST
+                  : !catKey
+                    ? EMPRESAS_LIST
+                    : []
 
           const mappedEmpresas: Provider[] = empresasPool.slice(0, 3).map((e: EmpresaData) => ({
             id: e.id,

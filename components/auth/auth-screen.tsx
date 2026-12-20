@@ -2,13 +2,15 @@
 
 import type React from 'react'
 import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Eye, EyeOff, ArrowRight, ShieldCheck, Star, Users, Zap, Home, Wrench, Building2 } from 'lucide-react'
+import { Eye, EyeOff, ArrowRight, ShieldCheck, Star, Users, Zap, Home, Wrench, Building2, FileText, X } from 'lucide-react'
 import { ChambistaLogo } from '@/components/chambista-logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { TERMINOS_CHAPTERS, TERMINOS_META } from '@/lib/terminos-data'
 
 const HERO_SLIDES = [
   {
@@ -63,6 +65,8 @@ export function AuthScreen() {
   const [regError, setRegError] = useState('')
   const [regLoading, setRegLoading] = useState(false)
   const [showGuidedOptions, setShowGuidedOptions] = useState(false)
+  const [acceptTerms, setAcceptTerms] = useState(true)
+  const [showTermsModal, setShowTermsModal] = useState(false)
 
   const pwdHasLen = regPassword.length >= 8
   const pwdHasUpper = /[A-Z]/.test(regPassword)
@@ -118,6 +122,11 @@ export function AuthScreen() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
     setLoginError('')
+    const cleanEmail = email.trim()
+    if (!cleanEmail || !cleanEmail.includes('@') || !password) {
+      setLoginError('Ingresa un correo electrónico válido y tu contraseña.')
+      return
+    }
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ""}/api/auth/login`, {
         method: 'POST',
@@ -169,6 +178,10 @@ export function AuthScreen() {
     }
     if (!pwdMatch) {
       setRegError('Las contraseñas no coinciden.')
+      return
+    }
+    if (!acceptTerms) {
+      setRegError('Debes aceptar los Términos y Condiciones de Uso para crear tu cuenta.')
       return
     }
 
@@ -267,7 +280,7 @@ export function AuthScreen() {
             type="button"
             aria-pressed={tab === 'login'}
             onClick={() => setTab('login')}
-            className={`min-h-[40px] sm:min-h-9 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === 'login' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`min-h-[40px] sm:min-h-9 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === 'login' ? 'bg-primary text-primary-foreground' : 'text-foreground/85 hover:text-foreground hover:bg-secondary/80'}`}
           >
             Iniciar sesión
           </button>
@@ -275,7 +288,7 @@ export function AuthScreen() {
             type="button"
             aria-pressed={tab === 'register'}
             onClick={() => setTab('register')}
-            className={`min-h-[40px] sm:min-h-9 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === 'register' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`min-h-[40px] sm:min-h-9 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === 'register' ? 'bg-primary text-primary-foreground' : 'text-foreground/85 hover:text-foreground hover:bg-secondary/80'}`}
           >
             Crear cuenta
           </button>
@@ -299,15 +312,6 @@ export function AuthScreen() {
           ))}
 
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
-
-          {/* Top-left: logo oficial Chambista */}
-          <div className="absolute top-8 left-8 z-10 flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-lg backdrop-blur-md">
-            <img
-              src="/logo-chambista-oficial.png"
-              alt="Chambista"
-              className="h-7 w-auto object-contain"
-            />
-          </div>
 
           {/* Bottom editorial caption */}
           <div className="absolute bottom-0 left-0 right-0 z-10 p-10 max-w-xl">
@@ -417,7 +421,7 @@ export function AuthScreen() {
                       }}
                       placeholder="tucorreo@ejemplo.com"
                       required
-                      className="h-12 rounded-xl border-border bg-muted/40 focus:bg-card"
+                      className="h-12 rounded-xl border-border bg-muted/40 dark:bg-secondary/70 text-foreground focus:bg-card"
                     />
                     {emailHint && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{emailHint}</p>}
                   </div>
@@ -431,7 +435,7 @@ export function AuthScreen() {
                         onChange={e => setPassword(e.target.value)}
                         placeholder="Tu contraseña"
                         required
-                        className="h-12 pr-12 rounded-xl border-border bg-muted/40 focus:bg-card"
+                        className="h-12 pr-12 rounded-xl border-border bg-muted/40 dark:bg-secondary/70 text-foreground focus:bg-card"
                       />
                       <button
                         type="button"
@@ -471,6 +475,18 @@ export function AuthScreen() {
                     <span>Explorar como Cliente</span>
                     <ArrowRight className="size-4" />
                   </button>
+
+                  <p className="text-center text-[11px] leading-relaxed text-muted-foreground pt-1">
+                    Al continuar, aceptas los{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowTermsModal(true)}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      Términos y Condiciones de Uso
+                    </button>
+                    .
+                  </p>
                 </form>
 
                 <p className="mt-6 text-center text-sm text-muted-foreground">
@@ -524,7 +540,7 @@ export function AuthScreen() {
                         onChange={(e) => { setRegName(e.target.value); setRegError('') }}
                         placeholder="Ej. Juan Pérez o Inversiones SAC"
                         required
-                        className="h-11 rounded-xl border-border bg-muted/40 focus:bg-card"
+                        className="h-11 rounded-xl border-border bg-muted/40 dark:bg-secondary/70 text-foreground focus:bg-card"
                       />
                     </div>
 
@@ -537,7 +553,7 @@ export function AuthScreen() {
                         onChange={(e) => { setRegEmail(e.target.value); setRegError('') }}
                         placeholder="tucorreo@ejemplo.com"
                         required
-                        className="h-11 rounded-xl border-border bg-muted/40 focus:bg-card"
+                        className="h-11 rounded-xl border-border bg-muted/40 dark:bg-secondary/70 text-foreground focus:bg-card"
                       />
                     </div>
 
@@ -551,7 +567,7 @@ export function AuthScreen() {
                           onChange={(e) => { setRegPassword(e.target.value); setRegError('') }}
                           placeholder="Mín. 8 caracteres, Mayús, minús y número"
                           required
-                          className="h-11 pr-12 rounded-xl border-border bg-muted/40 focus:bg-card"
+                          className="h-11 pr-12 rounded-xl border-border bg-muted/40 dark:bg-secondary/70 text-foreground focus:bg-card"
                         />
                         <button
                           type="button"
@@ -589,7 +605,7 @@ export function AuthScreen() {
                         onChange={(e) => { setRegConfirmPassword(e.target.value); setRegError('') }}
                         placeholder="Repite tu contraseña"
                         required
-                        className="h-11 rounded-xl border-border bg-muted/40 focus:bg-card"
+                        className="h-11 rounded-xl border-border bg-muted/40 dark:bg-secondary/70 text-foreground focus:bg-card"
                       />
                       {regConfirmPassword.length > 0 && (
                         <p className={`text-[11px] font-semibold ${pwdMatch ? 'text-emerald-600' : 'text-destructive'}`}>
@@ -597,6 +613,29 @@ export function AuthScreen() {
                         </p>
                       )}
                     </div>
+
+                    <label className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-muted/30 p-3 text-xs text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={acceptTerms}
+                        onChange={(e) => { setAcceptTerms(e.target.checked); setRegError('') }}
+                        className="mt-0.5 size-4 rounded border-border accent-primary shrink-0"
+                      />
+                      <span className="leading-snug">
+                        Acepto los{' '}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            setShowTermsModal(true)
+                          }}
+                          className="font-semibold text-primary hover:underline"
+                        >
+                          Términos y Condiciones de Uso de Chambista
+                        </button>
+                        {' '}(Versión 0.1).
+                      </span>
+                    </label>
 
                     {regError && (
                       <p className="rounded-xl bg-destructive/10 px-4 py-2.5 text-xs font-medium text-destructive">{regError}</p>
@@ -661,8 +700,8 @@ export function AuthScreen() {
       </div>
 
       {/* Bottom trust bar */}
-      <div className="border-t border-border bg-muted/30 py-4">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-6 px-6 text-xs text-muted-foreground">
+      <footer className="border-t border-border bg-muted/30 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 text-xs text-muted-foreground">
           {[
             { icon: ShieldCheck, text: 'Profesionales verificados' },
             { icon: Zap, text: 'Respuestas rápidas' },
@@ -674,8 +713,106 @@ export function AuthScreen() {
               {text}
             </div>
           ))}
+          <div className="flex items-center gap-3 pl-2 border-l border-border">
+            <button
+              type="button"
+              onClick={() => setShowTermsModal(true)}
+              className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary hover:underline"
+            >
+              <FileText className="size-3.5 text-primary" aria-hidden="true" />
+              Términos y Condiciones
+            </button>
+            <Link
+              href="/terminos"
+              className="text-muted-foreground hover:text-primary hover:underline"
+            >
+              (Ver página completa)
+            </Link>
+          </div>
         </div>
-      </div>
+      </footer>
+
+      {/* Modal Términos y Condiciones */}
+      {showTermsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="terminos-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+        >
+          <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                  Documento legal
+                </p>
+                <h2 id="terminos-modal-title" className="text-lg font-extrabold text-foreground">
+                  {TERMINOS_META.titulo}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {TERMINOS_META.version} · {TERMINOS_META.vigencia}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar Términos y Condiciones"
+                onClick={() => setShowTermsModal(false)}
+                className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+              {TERMINOS_CHAPTERS.map((chapter) => (
+                <section key={chapter.titulo} className="space-y-4">
+                  <h3 className="border-b border-border pb-2 text-sm font-extrabold text-primary">
+                    {chapter.titulo}
+                  </h3>
+                  <div className="space-y-4">
+                    {chapter.articulos.map((art) => (
+                      <article key={art.numero} className="space-y-1.5">
+                        <h4 className="text-xs sm:text-sm font-bold text-foreground">
+                          {art.numero}. {art.titulo}
+                        </h4>
+                        {art.contenido.map((p, idx) => (
+                          <p key={idx} className="text-xs leading-relaxed text-muted-foreground">
+                            {p}
+                          </p>
+                        ))}
+                        {art.lista && (
+                          <ul className="space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground list-disc">
+                            {art.lista.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {art.cierre?.map((p, idx) => (
+                          <p key={idx} className="text-xs leading-relaxed text-muted-foreground">
+                            {p}
+                          </p>
+                        ))}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-6 py-3.5">
+              <Link
+                href="/terminos"
+                className="text-xs font-bold text-primary hover:underline"
+              >
+                Abrir en página dedicada (/terminos)
+              </Link>
+              <Button type="button" size="sm" onClick={() => setShowTermsModal(false)}>
+                Entendido
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

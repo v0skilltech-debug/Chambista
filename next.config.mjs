@@ -21,7 +21,10 @@ const nextConfig = {
   // it to the backend (use the Railway private URL, e.g. http://backend.railway.internal:8000).
   async rewrites() {
     const backend = (process.env.BACKEND_INTERNAL_URL || 'http://localhost:8000').replace(/\/$/, '')
-    return [{ source: '/api/:path*', destination: `${backend}/api/:path*` }]
+    return [
+      { source: '/api/:path*/', destination: `${backend}/api/:path*/` },
+      { source: '/api/:path*', destination: `${backend}/api/:path*` },
+    ]
   },
   async headers() {
     return [

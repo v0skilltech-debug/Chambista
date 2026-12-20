@@ -48,14 +48,15 @@ const ProviderDetail = dynamic(
 
 export type Tab = "inicio" | "buscar" | "servicios" | "recordatorios" | "perfil" | "empresas"
 
-export function ChambistaApp() {
+export function ChambistaApp({ initialTab = "inicio" }: { initialTab?: Tab } = {}) {
   const router = useRouter()
   const [user, setUser] = useState<{ name: string; rol: string }>({
     name: "Invitado",
     rol: "cliente",
   })
-  const [tab, setTab] = useState<Tab>("inicio")
-  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["inicio"]))
+  const [tab, setTab] = useState<Tab>(initialTab)
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>([initialTab]))
+  const [profileNavTick, setProfileNavTick] = useState(0)
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null)
   const [searchCategory, setSearchCategory] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState<string | null>(null)
@@ -111,12 +112,24 @@ export function ChambistaApp() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search)
       const qTab = params.get("tab")
-      if (qTab === "chats" || qTab === "recordatorios") {
-        setVisitedTabs((prev) => new Set(prev).add("recordatorios"))
-        setTab("recordatorios")
-      } else if (qTab === "buscar") {
-        setVisitedTabs((prev) => new Set(prev).add("buscar"))
-        setTab("buscar")
+      const tabMap: Record<string, Tab> = {
+        inicio: "inicio",
+        buscar: "buscar",
+        asistente: "buscar",
+        empresas: "empresas",
+        servicios: "servicios",
+        proveedor: "servicios",
+        chats: "recordatorios",
+        recordatorios: "recordatorios",
+        perfil: "perfil",
+      }
+      const mapped = qTab ? tabMap[qTab.toLowerCase()] : initialTab
+      if (mapped && mapped !== "inicio") {
+        setVisitedTabs((prev) => new Set(prev).add(mapped))
+        setTab(mapped)
+        if (mapped === "servicios") {
+          setUserMode("proveedor")
+        }
       }
     }
 
@@ -204,6 +217,10 @@ useEffect(() => {
 const handleTabChange = useCallback((newTab: Tab) => {
   setSelectedProvider(null)
   setActiveChatProvider(null)
+  if (newTab === "perfil") {
+    setProfileInitialSubView("menu")
+    setProfileNavTick((n) => n + 1)
+  }
   if (newTab === "servicios") {
     if (hasRegisteredServices) {
       setUserMode("proveedor")
@@ -265,9 +282,9 @@ const isChatTab = tab === "buscar" || tab === "recordatorios"
 return (
   <div className={`flex w-full max-w-full flex-col overflow-x-clip bg-background ${isChatTab ? "h-dvh overflow-y-hidden" : "min-h-dvh"}`}>
     {/* ─── Header ─── */}
-    <header className="shrink-0 z-20 flex w-full max-w-full items-center gap-2 sm:gap-4 border-b border-border bg-card/95 px-3 sm:px-4 py-2.5 sm:py-3 backdrop-blur-md lg:px-8 shadow-2xs">
+    <header className="shrink-0 z-20 flex w-full max-w-full items-center justify-between gap-2 sm:gap-3 border-b border-border bg-card/95 px-3 sm:px-4 py-2.5 sm:py-3 backdrop-blur-md lg:px-6 xl:px-8 shadow-2xs">
       {/* Logo + user */}
-      <div className="flex items-center gap-3 flex-1 min-w-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 min-w-0">
         <button
           type="button"
           onClick={() => handleTabChange("inicio")}
@@ -276,9 +293,9 @@ return (
         >
           <ChambistaLogo />
         </button>
-        <div className="hidden sm:block border-l border-border pl-3 min-w-0">
+        <div className="hidden xl:block border-l border-border pl-3 max-w-[180px] min-w-0">
           <p className="text-xs text-muted-foreground leading-none truncate">Hola, {user.name}</p>
-          <p className="flex items-center gap-1 text-sm font-semibold text-foreground mt-0.5">
+          <p className="flex items-center gap-1 text-sm font-semibold text-foreground mt-0.5 min-w-0">
             <MapPin className="size-3 text-primary shrink-0" />
             <span className="truncate">{userLocationLabel} & Perú</span>
           </p>
@@ -286,7 +303,7 @@ return (
       </div>
 
       {/* Desktop nav tabs in header */}
-      <nav className="hidden lg:flex items-center gap-1">
+      <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 shrink-0 min-w-0">
         {navTabs.map((t) => {
           const Icon = t.icon
           const active = tab === t.id
@@ -295,12 +312,12 @@ return (
               key={t.id}
               type="button"
               onClick={() => handleTabChange(t.id)}
-              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${active
+              className={`flex items-center gap-1.5 xl:gap-2 rounded-lg px-2.5 xl:px-3.5 py-2 text-xs xl:text-sm font-semibold whitespace-nowrap transition-colors ${active
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                 }`}
             >
-              <Icon className="size-4" />
+              <Icon className="size-4 shrink-0" />
               {t.label}
             </button>
           )
@@ -562,7 +579,9 @@ return (
           {visitedTabs.has("perfil") && (
             <ProfileView
               user={user}
+              hasToken={hasToken}
               initialSubView={profileInitialSubView}
+              resetSignal={profileNavTick}
               onLocationChange={(loc) => setUserLocationLabel(loc)}
               onSelectProvider={setSelectedProvider}
               router={router}
@@ -593,13 +612,17 @@ return (
 
 function ProfileView({
   user,
+  hasToken = false,
   initialSubView = 'menu',
+  resetSignal = 0,
   onLocationChange,
   onSelectProvider,
   router,
 }: {
   user: { name: string, rol: string }
+  hasToken?: boolean
   initialSubView?: 'menu' | 'reservas' | 'favoritos' | 'reseñas' | 'privacidad' | 'config' | 'ayuda'
+  resetSignal?: number
   onLocationChange?: (loc: string) => void
   onSelectProvider?: (p: any) => void
   router: any
@@ -612,7 +635,7 @@ function ProfileView({
 
   useEffect(() => {
     setSubView(initialSubView)
-  }, [initialSubView])
+  }, [initialSubView, resetSignal])
 
   // Favorites, Bookings & Reviews states
   const [favoriteProviders, setFavoriteProviders] = useState<any[]>([])
@@ -672,6 +695,7 @@ function ProfileView({
     { icon: Star, label: "Mis reseñas", sub: "Valora tus servicios", action: () => setSubView('reseñas') },
     { icon: Settings, label: "Configuración", sub: "Distrito favorito y apariencia", action: () => setSubView('config') },
     { icon: ShieldCheck, label: "Privacidad y Seguridad", sub: "Cifrado y Ley N° 29733 (ARCO)", action: () => setSubView('privacidad') },
+    { icon: FileText, label: "Términos y Condiciones", sub: "Condiciones de uso de Chambista (v0.1)", action: () => router.push('/terminos') },
     { icon: HelpCircle, label: "Ayuda y soporte", sub: "Preguntas frecuentes y contacto", action: () => setSubView('ayuda') },
   ]
 
@@ -1408,9 +1432,9 @@ function ProfileView({
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-sans text-xl font-extrabold text-foreground truncate">{user.name}</p>
-          <p className="text-sm text-muted-foreground mt-0.5">Cliente Chambista</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{hasToken ? "Cliente Chambista" : "Explorando como Invitado"}</p>
           <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-            <ShieldCheck className="size-3" /> Cuenta verificada
+            <ShieldCheck className="size-3" /> {hasToken ? "Cuenta activa" : "Modo invitado"}
           </span>
         </div>
       </div>

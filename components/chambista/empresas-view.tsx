@@ -16,6 +16,25 @@ import { EmpresaCard } from "./empresa-card"
 
 type SortMode = "rating" | "reviews" | "name"
 
+const SEARCH_SYNONYMS: Record<string, string[]> = {
+  plomero: ["gasfiter", "plomer", "agua"],
+  plomeria: ["gasfiter", "plomer", "agua"],
+  fontanero: ["gasfiter"],
+  chapa: ["cerraj"],
+  llave: ["cerraj"],
+  electricista: ["electric"],
+  luz: ["electric"],
+  pintor: ["pint"],
+  carpintero: ["carpint"],
+  albanil: ["albanil", "construc", "drywall"],
+  nevera: ["refrig", "electrodom"],
+  refri: ["refrig"],
+  lavadora: ["electrodom", "refrig"],
+  camion: ["mudan"],
+  flete: ["mudan"],
+  plaga: ["fumig"],
+}
+
 export function EmpresasView({
   onSelectEmpresa,
   onGoToServicios,
@@ -30,18 +49,30 @@ export function EmpresasView({
   const [sortBy, setSortBy] = useState<SortMode>("rating")
 
   const filteredEmpresas = useMemo(() => {
-    const query = searchTerm.toLowerCase().trim()
+    const query = searchTerm
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+    const expandedTerms = query
+      ? [
+          query,
+          ...Object.entries(SEARCH_SYNONYMS)
+            .filter(([k]) => query.includes(k))
+            .flatMap(([, vals]) => vals),
+        ]
+      : []
     const list = EMPRESAS_LIST.filter((empresa) => {
       const matchesCategory = selectedCategory === "all" || empresa.categoryId === selectedCategory
       const matchesRating = !onlyTopRated || (typeof empresa.rating === "number" && empresa.rating >= 4.5)
       const hasWeb = Boolean(empresa.link && !empresa.link.includes("google.com/maps"))
       const matchesWebsite = !onlyWebsite || hasWeb
+      const haystack = `${empresa.nombre} ${empresa.servicio} ${empresa.ubicacion} ${empresa.categoryName || ""}`
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
       const matchesSearch =
-        !query ||
-        empresa.nombre.toLowerCase().includes(query) ||
-        empresa.servicio.toLowerCase().includes(query) ||
-        empresa.ubicacion.toLowerCase().includes(query) ||
-        (empresa.categoryName || "").toLowerCase().includes(query)
+        expandedTerms.length === 0 || expandedTerms.some((term) => haystack.includes(term))
 
       return matchesCategory && matchesRating && matchesWebsite && matchesSearch
     })
@@ -154,7 +185,7 @@ export function EmpresasView({
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
                 aria-label="Ordenar empresas"
-                className="min-h-[40px] max-w-full rounded-xl border border-border bg-background/70 pl-8 pr-3 text-xs font-bold text-foreground focus:border-foreground/40 focus:outline-none"
+                className="h-10 max-w-full rounded-xl border border-border bg-background/70 pl-8 pr-3 py-0 text-xs font-bold leading-none text-foreground focus:border-foreground/40 focus:outline-none"
               >
                 <option value="rating">Mejor calificadas</option>
                 <option value="reviews">Más reseñas</option>

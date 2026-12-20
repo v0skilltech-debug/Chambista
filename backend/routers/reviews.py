@@ -9,6 +9,7 @@ import schemas
 router = APIRouter()
 
 
+@router.post("", response_model=schemas.ReviewResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=schemas.ReviewResponse, status_code=status.HTTP_201_CREATED)
 def create_review(
     review: schemas.ReviewCreate,

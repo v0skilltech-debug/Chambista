@@ -125,6 +125,7 @@ def create_or_update_perfil(
 
 
 
+@router.get("", include_in_schema=False)
 @router.get("/")
 def list_providers(limit: int = 20, db: Session = Depends(get_db)):
     """Lista proveedores con su perfil y rating promedio en una sola consulta optimizada."""
@@ -132,16 +133,21 @@ def list_providers(limit: int = 20, db: Session = Depends(get_db)):
 
     subq = db.query(
         models.Review.provider_id,
-        func.avg(models.Review.rating).label("avg_rating")
+        func.avg(models.Review.rating).label("avg_rating"),
+        func.count(models.Review.id).label("reviews_count"),
     ).group_by(models.Review.provider_id).subquery()
 
     rows = db.query(
         models.Usuario.id,
         models.Usuario.nombre,
+        models.Usuario.apellidos,
         models.PerfilPrestador.oficio_principal,
         models.PerfilPrestador.zonas_atencion,
         models.PerfilPrestador.foto_perfil,
-        func.coalesce(subq.c.avg_rating, 0.0).label("rating")
+        models.PerfilPrestador.precio_referencial,
+        models.PerfilPrestador.descripcion,
+        func.coalesce(subq.c.avg_rating, 0.0).label("rating"),
+        func.coalesce(subq.c.reviews_count, 0).label("reviews_count"),
     ).join(
         models.PerfilPrestador,
         models.Usuario.id == models.PerfilPrestador.usuario_id
@@ -150,19 +156,35 @@ def list_providers(limit: int = 20, db: Session = Depends(get_db)):
         models.Usuario.id == subq.c.provider_id
     ).filter(
         models.Usuario.rol.in_(["trabajador", "independiente", "empresa", "proveedor"])
+    ).order_by(
+        func.coalesce(subq.c.avg_rating, 0.0).desc(),
+        func.coalesce(subq.c.reviews_count, 0).desc(),
+        models.Usuario.id.asc(),
     ).limit(limit).all()
 
-    return [
-        {
+    results = []
+    for r in rows:
+        precio_desde = 50
+        if r.precio_referencial:
+            digits = "".join(c for c in str(r.precio_referencial) if c.isdigit())
+            if digits:
+                try:
+                    precio_desde = int(digits)
+                except ValueError:
+                    pass
+        full_name = f"{r.nombre} {r.apellidos or ''}".strip()
+        results.append({
             "id": r.id,
-            "nombre": r.nombre,
+            "nombre": full_name,
             "oficio_principal": r.oficio_principal,
             "zonas_atencion": r.zonas_atencion,
             "rating": round(float(r.rating), 1),
+            "reviews": int(r.reviews_count or 0),
+            "precio_desde": precio_desde,
+            "descripcion": r.descripcion,
             "foto_perfil": r.foto_perfil,
-        }
-        for r in rows
-    ]
+        })
+    return results
 
 
 @router.get("/{provider_id}/availability")

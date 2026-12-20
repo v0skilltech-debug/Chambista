@@ -57,6 +57,7 @@ def _apply_tags_filter(base_query, tags: list[str], is_sqlite: bool, allow_empty
     return results if results else base_query.all()
 
 
+@router.post("", include_in_schema=False)
 @router.post("/")
 def search_providers(req: schemas.SearchRequest, db: Session = Depends(get_db)):
     """

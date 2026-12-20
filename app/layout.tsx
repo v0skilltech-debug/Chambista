@@ -83,7 +83,7 @@ export default function RootLayout({
         <ThemeProvider>
           <QueryProvider>
             {children}
-            {process.env.NODE_ENV === 'production' && <Analytics />}
+            {process.env.NEXT_PUBLIC_VERCEL_ENV ? <Analytics /> : null}
           </QueryProvider>
         </ThemeProvider>
         {/* PWA Service Worker handling: unregister on dev/localhost to avoid caching issues, register in production */}

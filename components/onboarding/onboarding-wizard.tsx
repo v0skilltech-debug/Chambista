@@ -665,7 +665,7 @@ export function OnboardingWizard({
                   </div>
 
                   {/* Indicador de pasos visual tipo píldoras conectado y clickeable */}
-                  <div className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
+                  <div className="hidden sm:flex flex-wrap items-center gap-1.5 pb-1">
                     {PASOS.map((p, i) => {
                       const isCurrent = i === step
                       const isPassed = i < maxReachedStep && !isCurrent

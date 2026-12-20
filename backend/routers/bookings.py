@@ -7,6 +7,7 @@ from core.auth_deps import get_current_user
 
 router = APIRouter()
 
+@router.post("", response_model=schemas.BookingResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=schemas.BookingResponse, status_code=status.HTTP_201_CREATED)
 def create_booking(
     booking: schemas.BookingCreate, 
@@ -87,6 +88,7 @@ def create_booking(
     
     return db_booking
 
+@router.get("", response_model=list[schemas.BookingResponse], include_in_schema=False)
 @router.get("/", response_model=list[schemas.BookingResponse])
 def get_bookings(
     provider_id: int = None, 
